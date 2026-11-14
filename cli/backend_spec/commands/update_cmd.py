@@ -4,12 +4,14 @@ import re
 import shutil
 import stat
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
+from backend_spec import __version__
+from backend_spec.commands.bootstrap_cmd import _scan_manifest_tech, _update_tech_stack_sync
 from backend_spec.commands.check_cmd import run_check
 from backend_spec.commands.sync_index_cmd import run_sync_index
 from backend_spec.detector.ecosystem_detector import detect_ecosystem, ECOSYSTEM_SIGNATURES
-from backend_spec.detector.version_extractor import extract_version
+from backend_spec.detector.version_extractor import compute_next_milestone, extract_version
 from backend_spec.validator.schema_validator import locate_framework_asset
 
 HARNESS_DETECTION_PATHS = {
@@ -408,10 +410,10 @@ def _migrate_config_yaml(
 
     content = config_file.read_text(encoding="utf-8")
 
-    # 1. Asegurar version: "1.1.0"
+    # 1. Asegurar version actualizada del framework
     content = re.sub(
         r'^version:\s*["\']?[^"\'\r\n]+["\']?',
-        'version: "1.1.0"',
+        f'version: "{__version__}"',
         content,
         flags=re.MULTILINE,
     )
@@ -460,10 +462,111 @@ def _migrate_config_yaml(
         config_file.write_text(content, encoding="utf-8")
 
 
+def _update_version_file_block(raw: str, version_file: str, fmt: str, field: str) -> str:
+    block_pat = re.compile(
+        r"(^version_file:\s*\r?\n)((?:[ \t]+[^\r\n]*\r?\n?)*)",
+        re.MULTILINE,
+    )
+    m = block_pat.search(raw)
+    if not m:
+        return (
+            raw.rstrip()
+            + "\n\nversion_file:\n"
+            + f'  path: "{version_file}"\n'
+            + f'  format: "{fmt}"\n'
+            + f'  field: "{field}"\n'
+        )
+    block_body = m.group(2)
+    replacements = {"path": version_file, "format": fmt, "field": field}
+    for key, val in replacements.items():
+        key_pat = re.compile(
+            rf"^([ \t]+{re.escape(key)}:\s*)([\"']?[^\"'\r\n#]+[\"']?)([ \t]*(?:#.*)?)$",
+            re.MULTILINE,
+        )
+        block_body = key_pat.sub(
+            lambda km, v=val: f'{km.group(1)}"{v}"{km.group(3)}',
+            block_body,
+            count=1,
+        )
+    return raw[: m.start(2)] + block_body + raw[m.end(2) :]
+
+
+def _refresh_detected_stack(target_dir: Path, dry_run: bool = False) -> Optional[str]:
+    """Re-detecta el manifiesto del repositorio y sincroniza .spec/config.yaml y tech-stack.md."""
+    detection = detect_ecosystem(target_dir)
+    sig = detection.get("detected")
+    if not sig:
+        return None
+
+    ver_path = detection.get("version_path")
+    detected_ver = (
+        extract_version(ver_path, sig["format"]) if ver_path and Path(ver_path).is_file() else None
+    )
+
+    config_file = target_dir / ".spec" / "config.yaml"
+    cfg_text = config_file.read_text(encoding="utf-8") if config_file.exists() else ""
+    scheme_m = re.search(r'^versioning_scheme:\s*["\']?([^"\'\r\n]+)["\']?', cfg_text, re.MULTILINE)
+    ver_m = re.search(r'^current_version:\s*["\']?([^"\'\r\n]+)["\']?', cfg_text, re.MULTILINE)
+    scheme = scheme_m.group(1).strip() if scheme_m else "semver"
+    cfg_ver = ver_m.group(1).strip() if ver_m else "0.1.0"
+    effective_ver = detected_ver or cfg_ver
+
+    tech_info = _scan_manifest_tech(target_dir, sig["manifest"])
+
+    if not dry_run:
+        if config_file.exists():
+            raw = cfg_text
+            top_updates = {
+                "ecosystem": sig["ecosystem"],
+                "runtime_name": sig["name"],
+                "src_ext": sig["src_ext"],
+                "src_dir": sig["src_dir"],
+                "test_pattern": sig["test_pattern"],
+            }
+            for k, v in top_updates.items():
+                pat = re.compile(rf'^({re.escape(k)}:\s*)["\']?[^"\'\r\n]+["\']?', re.MULTILINE)
+                if pat.search(raw):
+                    raw = pat.sub(lambda m, val=v: f'{m.group(1)}"{val}"', raw, count=1)
+
+            raw = _update_version_file_block(
+                raw, sig["version_file"], sig["format"], sig["field"]
+            )
+
+            if detected_ver and (cfg_ver == "0.1.0" or detected_ver != cfg_ver):
+                next_ms = compute_next_milestone(detected_ver, scheme)
+                raw = re.sub(
+                    r'^current_version:\s*["\']?[^"\'\r\n]+["\']?',
+                    f'current_version: "{detected_ver}"',
+                    raw,
+                    count=1,
+                    flags=re.MULTILINE,
+                )
+                raw = re.sub(
+                    r'^current_milestone:\s*["\']?[^"\'\r\n]+["\']?',
+                    f'current_milestone: "{next_ms}"',
+                    raw,
+                    count=1,
+                    flags=re.MULTILINE,
+                )
+            config_file.write_text(raw, encoding="utf-8")
+
+        _update_tech_stack_sync(
+            target_dir / "docs",
+            sig,
+            tech_info,
+            effective_ver,
+            testing_reason=f"Detectado en manifiesto ({tech_info['testing']})",
+            source_cmd="spec update --refresh-stack",
+        )
+
+    return f"{sig['name']} ({sig['manifest']} / v{effective_ver} / {tech_info['framework']})"
+
+
 def run_update(
     target_dir: Path,
     harness: Optional[str] = None,
     dry_run: bool = False,
+    refresh_stack: bool = False,
 ) -> bool:
     target_dir = Path(target_dir).resolve()
     spec_dir = target_dir / ".spec"
@@ -471,13 +574,13 @@ def run_update(
 
     if not spec_dir.exists() and not docs_dir.exists():
         print(
-            f"❌ Error: {target_dir} no parece ser un proyecto backend-spec (no tiene .spec/ ni docs/)."
+            f"[ERROR] {target_dir} no parece ser un proyecto backend-spec (no tiene .spec/ ni docs/)."
         )
-        print("👉 Ejecuta 'backend-spec init' para inicializarlo por primera vez.")
+        print("[INFO] Ejecuta 'backend-spec init' para inicializarlo por primera vez.")
         return False
 
     prefix = "[DRY-RUN] " if dry_run else ""
-    print(f"\n🔄 {prefix}Actualizando framework backend-spec a v1.1 en: {target_dir}")
+    print(f"\n[INFO] {prefix}Actualizando framework backend-spec a v{__version__} en: {target_dir}")
 
     templates_root = locate_framework_asset("templates")
     harnesses_root = locate_framework_asset("harnesses")
@@ -511,23 +614,30 @@ def run_update(
             if not dry_run:
                 shutil.copy2(bp, dest_bp)
             updated_bp_count += 1
-        print(f"✔ {prefix}Blueprints actualizados en .spec/templates/ ({updated_bp_count} archivos)")
+        print(f"[OK] {prefix}Blueprints actualizados en .spec/templates/ ({updated_bp_count} archivos)")
 
     # 3. Migración estructural limpia en docs/
     doc_mig = _migrate_legacy_docs_and_config(target_dir, templates_root, dry_run=dry_run)
     if doc_mig["cleaned_templates"]:
         print(
-            f"✔ {prefix}Limpiadas {len(doc_mig['cleaned_templates'])} plantillas legadas que residían en docs/: "
+            f"[OK] {prefix}Limpiadas {len(doc_mig['cleaned_templates'])} plantillas legadas que residían en docs/: "
             f"{', '.join(doc_mig['cleaned_templates'])}"
         )
     if doc_mig["created_docs"]:
-        print(f"✔ {prefix}Creado pilar técnico/backlog faltante: {', '.join(doc_mig['created_docs'])}")
+        print(f"[OK] {prefix}Creado pilar técnico/backlog faltante: {', '.join(doc_mig['created_docs'])}")
     if doc_mig["updated_index"]:
-        print(f"✔ {prefix}Actualizados índices de navegación: {', '.join(doc_mig['updated_index'])}")
+        print(f"[OK] {prefix}Actualizados índices de navegación: {', '.join(doc_mig['updated_index'])}")
 
     # 4. Migrar .spec/config.yaml
     _migrate_config_yaml(target_dir, installed_harnesses, dry_run=dry_run)
-    print(f"✔ {prefix}Configuración .spec/config.yaml actualizada con versión 1.1.0 y harnesses")
+    print(f"[OK] {prefix}Configuración .spec/config.yaml actualizada con versión {__version__} y harnesses")
+
+    if refresh_stack:
+        refreshed = _refresh_detected_stack(target_dir, dry_run=dry_run)
+        if refreshed:
+            print(f"[OK] {prefix}Stack re-detectado desde manifiesto: {refreshed}")
+        else:
+            print(f"[WARN] {prefix}No se detectó manifiesto de ecosistema para --refresh-stack.")
 
     # 5. Actualizar Harnesses preservando reglas del usuario e instalando skills
     for h in installed_harnesses:
@@ -535,17 +645,17 @@ def run_update(
             dest_rule = target_dir / ".gemini" / "rules" / "backend-spec.md"
             src_rule = harnesses_root / "antigravity" / "rules" / "backend-spec.md"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"✔ {prefix}Adaptador Antigravity (.gemini/rules/backend-spec.md): {res}")
+            print(f"[OK] {prefix}Adaptador Antigravity (.gemini/rules/backend-spec.md): {res}")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
-                print(f"✔ {prefix}Skills Antigravity instaladas: {', '.join(skills_inst)}")
+                print(f"[OK] {prefix}Skills Antigravity instaladas: {', '.join(skills_inst)}")
 
         elif h == "cursor":
             dest_rule = target_dir / ".cursor" / "rules" / "backend-spec.mdc"
             src_rule = harnesses_root / "cursor" / "rules" / "backend-spec.mdc"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"✔ {prefix}Adaptador Cursor (.cursor/rules/backend-spec.mdc): {res}")
+            print(f"[OK] {prefix}Adaptador Cursor (.cursor/rules/backend-spec.mdc): {res}")
 
             cmd_src = templates_root / ".cursor" / "commands"
             cmd_dest = target_dir / ".cursor" / "commands"
@@ -555,17 +665,17 @@ def run_update(
                 for f in cmd_src.glob("*.md"):
                     if not dry_run:
                         shutil.copy2(f, cmd_dest / f.name)
-                print(f"✔ {prefix}Comandos de Cursor actualizados en .cursor/commands/")
+                print(f"[OK] {prefix}Comandos de Cursor actualizados en .cursor/commands/")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
-                print(f"✔ {prefix}Skills Cursor instaladas: {', '.join(skills_inst)}")
+                print(f"[OK] {prefix}Skills Cursor instaladas: {', '.join(skills_inst)}")
 
         elif h == "claude":
             dest_rule = target_dir / "CLAUDE.md"
             src_rule = harnesses_root / "claude" / "CLAUDE.md"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"✔ {prefix}Adaptador Claude Code (CLAUDE.md): {res}")
+            print(f"[OK] {prefix}Adaptador Claude Code (CLAUDE.md): {res}")
 
             cmd_src = templates_root / ".claude" / "commands"
             cmd_dest = target_dir / ".claude" / "commands"
@@ -575,17 +685,17 @@ def run_update(
                 for f in cmd_src.glob("*.md"):
                     if not dry_run:
                         shutil.copy2(f, cmd_dest / f.name)
-                print(f"✔ {prefix}Comandos de Claude Code actualizados en .claude/commands/")
+                print(f"[OK] {prefix}Comandos de Claude Code actualizados en .claude/commands/")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
-                print(f"✔ {prefix}Skills Claude Code instaladas: {', '.join(skills_inst)}")
+                print(f"[OK] {prefix}Skills Claude Code instaladas: {', '.join(skills_inst)}")
 
         elif h == "windsurf":
             dest_rule = target_dir / ".windsurfrules"
             src_rule = harnesses_root / "windsurf" / ".windsurfrules"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"✔ {prefix}Adaptador Windsurf (.windsurfrules): {res}")
+            print(f"[OK] {prefix}Adaptador Windsurf (.windsurfrules): {res}")
 
             wf_src = templates_root / ".windsurf" / "workflows"
             wf_dest = target_dir / ".windsurf" / "workflows"
@@ -595,11 +705,11 @@ def run_update(
                 for f in wf_src.glob("*.md"):
                     if not dry_run:
                         shutil.copy2(f, wf_dest / f.name)
-                print(f"✔ {prefix}Workflows de Windsurf actualizados en .windsurf/workflows/")
+                print(f"[OK] {prefix}Workflows de Windsurf actualizados en .windsurf/workflows/")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
-                print(f"✔ {prefix}Skills Windsurf instaladas: {', '.join(skills_inst)}")
+                print(f"[OK] {prefix}Skills Windsurf instaladas: {', '.join(skills_inst)}")
 
     # 6. Fusión aditiva en .graphifyignore
     graphify_src = templates_root / ".graphifyignore"
@@ -607,27 +717,27 @@ def run_update(
     if graphify_src.exists():
         added = _merge_graphifyignore(graphify_dest, graphify_src, dry_run=dry_run)
         if added > 0:
-            print(f"✔ {prefix}.graphifyignore actualizado (+{added} patrones nuevos fusionados)")
+            print(f"[OK] {prefix}.graphifyignore actualizado (+{added} patrones nuevos fusionados)")
         else:
-            print(f"✔ {prefix}.graphifyignore al día (cero duplicados)")
+            print(f"[OK] {prefix}.graphifyignore al día (cero duplicados)")
 
     # 7. Actualización del hook pre-commit
     hook_src = templates_root / ".githooks" / "pre-commit"
     if hook_src.exists():
         hook_res = _update_pre_commit_hook(target_dir, hook_src, dry_run=dry_run)
         if hook_res != "NO_GIT":
-            print(f"✔ {prefix}Git hook .git/hooks/pre-commit: {hook_res}")
+            print(f"[OK] {prefix}Git hook .git/hooks/pre-commit: {hook_res}")
 
     # 8. Sincronizar y validar si no es dry-run
     if not dry_run:
-        print("\n🔍 Verificando integridad tras la actualización...")
+        print("\n[INFO] Verificando integridad tras la actualización...")
         run_sync_index(target_dir)
         check_ok = run_check(target_dir)
         if check_ok:
-            print("✨ ¡Proyecto actualizado exitosamente y verificado al 100%!\n")
+            print("[OK] Proyecto actualizado exitosamente y verificado al 100%.\n")
         else:
-            print("⚠️  Actualización completada con advertencias en la verificación.\n")
+            print("[WARN] Actualización completada con advertencias en la verificación.\n")
         return check_ok
     else:
-        print(f"\n✨ {prefix}Previsualización completada (cero archivos modificados en disco).\n")
+        print(f"\n[OK] {prefix}Previsualización completada (cero archivos modificados en disco).\n")
         return True

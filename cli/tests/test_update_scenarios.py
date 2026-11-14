@@ -10,6 +10,7 @@ cli_dir = Path(__file__).resolve().parent.parent
 if str(cli_dir) not in sys.path:
     sys.path.insert(0, str(cli_dir))
 
+from backend_spec import __version__
 from backend_spec.commands.check_cmd import run_check
 from backend_spec.commands.init_cmd import run_init
 from backend_spec.commands.update_cmd import run_update
@@ -130,9 +131,9 @@ class TestUpdateScenarios(unittest.TestCase):
         self.assertTrue((spec_dir / "templates" / "_template_use_case.md").exists())
         self.assertTrue((spec_dir / "templates" / "ocl-guidelines.md").exists())
 
-        # Config actualizado a version: "1.1.0"
+        # Config actualizado a la versión vigente del framework
         cfg = (spec_dir / "config.yaml").read_text(encoding="utf-8")
-        self.assertIn('version: "1.1.0"', cfg)
+        self.assertIn(f'version: "{__version__}"', cfg)
         self.assertIn('templates: ".spec/templates"', cfg)
 
         # Buzón audit-proposals.md creado en docs/backlog/
@@ -215,6 +216,45 @@ class TestUpdateScenarios(unittest.TestCase):
         self.assertIn("npm run lint", updated_hook)
         self.assertIn("# BACKEND-SPEC:START", updated_hook)
         self.assertIn("backend-spec check --staged", updated_hook)
+
+    def test_scenario_7_update_refresh_stack_from_empty_init(self):
+        """Escenario 7: Init en carpeta vacía con --ecosystem seguido de manifiesto + update --refresh-stack."""
+        empty_proj = self.test_dir / "zero-file-py"
+        empty_proj.mkdir()
+
+        run_init(empty_proj, harness="antigravity", ecosystem="python", mode="greenfield")
+        cfg_before = (empty_proj / ".spec" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn('ecosystem: "python"', cfg_before)
+        self.assertIn('current_version: "0.1.0"', cfg_before)
+
+        # Crear posteriormente pyproject.toml con dependencias reales
+        (empty_proj / "pyproject.toml").write_text(
+            '[project]\nname = "zero-file-py"\nversion = "0.2.0"\n'
+            'dependencies = ["fastapi>=0.115.0", "sqlalchemy>=2.0.0", "pytest>=8.0.0"]\n',
+            encoding="utf-8",
+        )
+
+        # dry-run no modifica disco
+        ok_dry = run_update(empty_proj, dry_run=True, refresh_stack=True)
+        self.assertTrue(ok_dry)
+        tech_stack_file = empty_proj / "docs" / "technical" / "tech-stack.md"
+        self.assertNotIn("| **Framework Backend** | FastAPI |", tech_stack_file.read_text(encoding="utf-8"))
+        self.assertIn('current_version: "0.1.0"', (empty_proj / ".spec" / "config.yaml").read_text(encoding="utf-8"))
+
+        # refresh real actualiza .spec/config.yaml y tech-stack.md sin dañar docs vivas
+        ok_real = run_update(empty_proj, dry_run=False, refresh_stack=True)
+        self.assertTrue(ok_real)
+
+        tech_after = tech_stack_file.read_text(encoding="utf-8")
+        self.assertIn("| **Framework Backend** | FastAPI |", tech_after)
+        self.assertIn("SQLAlchemy", tech_after)
+        self.assertIn("Pytest", tech_after)
+        self.assertIn("v0.2.0", tech_after)
+
+        cfg_after = (empty_proj / ".spec" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn('current_version: "0.2.0"', cfg_after)
+        self.assertIn('current_milestone: "v0.3.0"', cfg_after)
+        self.assertTrue(run_check(empty_proj))
 
 
 if __name__ == "__main__":

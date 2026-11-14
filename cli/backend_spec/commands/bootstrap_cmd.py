@@ -235,6 +235,35 @@ def _extract_previous_checkbox_state(report_path: Path) -> Tuple[Dict[str, bool]
     return state, mode
 
 
+def _update_tech_stack_sync(
+    docs_dir: Path,
+    sig: Dict[str, str],
+    tech_info: Dict[str, str],
+    detected_ver: str,
+    testing_reason: str = "Suite estándar del ecosistema",
+    source_cmd: str = "spec bootstrap",
+) -> bool:
+    """Actualiza el bloque SYNC:TECH_STACK dentro de docs/technical/tech-stack.md."""
+    tech_stack_file = docs_dir / "technical" / "tech-stack.md"
+    if not tech_stack_file.exists():
+        return False
+
+    stack_table = (
+        "| Componente | Tecnología Seleccionada | Versión / Manifiesto | Justificación |\n"
+        "| :--- | :--- | :--- | :--- |\n"
+        f"| **Lenguaje / Runtime** | {sig['name']} | `{sig['manifest']}` (`v{detected_ver}`) | Detectado por `{source_cmd}`. |\n"
+        f"| **Framework Backend** | {tech_info['framework']} | Manifiesto | Detectado en dependencias del proyecto. |\n"
+        f"| **Persistencia / ORM** | {tech_info['orm']} | Manifiesto | Detectado en dependencias y esquemas. |\n"
+        f"| **Testing** | {tech_info['testing']} | Manifiesto | {testing_reason}. |"
+    )
+    ts_content = tech_stack_file.read_text(encoding="utf-8")
+    updated_ts = _replace_sync_section(
+        ts_content, "TECH_STACK", r"##\s+1\.\s+Núcleo Tecnológico[^\n]*", stack_table
+    )
+    tech_stack_file.write_text(updated_ts, encoding="utf-8")
+    return True
+
+
 def run_bootstrap(
     project_root: Path,
     mode: str = "auto",
@@ -254,7 +283,7 @@ def run_bootstrap(
             "El proyecto aún no tiene estructura backend-spec. Ejecuta 'backend-spec init' primero."
         )
 
-    print(f"\n🧭 Ejecutando Brownfield Bootstrap en: {project_root}")
+    print(f"\n[INFO] Ejecutando Brownfield Bootstrap en: {project_root}")
 
     detection = detect_ecosystem(project_root)
     sig = detection.get("detected") or {
@@ -312,25 +341,13 @@ def run_bootstrap(
                 "<!-- SYNC:AUDIT_PROPOSALS:START -->\n_Sin propuestas registradas aún._\n<!-- SYNC:AUDIT_PROPOSALS:END -->\n",
                 encoding="utf-8",
             )
-        print("✔ Inicializado buzón de deuda y hallazgos: docs/backlog/audit-proposals.md")
+        print("[OK] Inicializado buzón de deuda y hallazgos: docs/backlog/audit-proposals.md")
 
     # 2. Actualizar tabla en docs/technical/tech-stack.md
-    tech_stack_file = docs_dir / "technical" / "tech-stack.md"
-    if tech_stack_file.exists():
-        stack_table = (
-            "| Componente | Tecnología Seleccionada | Versión / Manifiesto | Justificación |\n"
-            "| :--- | :--- | :--- | :--- |\n"
-            f"| **Lenguaje / Runtime** | {sig['name']} | `{sig['manifest']}` (`v{detected_ver}`) | Detectado por `spec bootstrap`. |\n"
-            f"| **Framework Backend** | {tech_info['framework']} | Manifiesto | Detectado en dependencias del proyecto. |\n"
-            f"| **Persistencia / ORM** | {tech_info['orm']} | Manifiesto | Detectado en dependencias y esquemas. |\n"
-            f"| **Testing** | {tech_info['testing']} | Manifiesto | {test_desc}. |"
-        )
-        ts_content = tech_stack_file.read_text(encoding="utf-8")
-        updated_ts = _replace_sync_section(
-            ts_content, "TECH_STACK", r"##\s+1\.\s+Núcleo Tecnológico[^\n]*", stack_table
-        )
-        tech_stack_file.write_text(updated_ts, encoding="utf-8")
-        print("✔ Actualizado automáticamente: docs/technical/tech-stack.md")
+    if _update_tech_stack_sync(
+        docs_dir, sig, tech_info, detected_ver, testing_reason=test_desc, source_cmd="spec bootstrap"
+    ):
+        print("[OK] Actualizado automáticamente: docs/technical/tech-stack.md")
 
     # 3. Actualizar dominios sugeridos en .spec/config.yaml
     config_file = spec_dir / "config.yaml"
@@ -344,7 +361,7 @@ def run_bootstrap(
             count=1,
         )
         config_file.write_text(updated_cfg, encoding="utf-8")
-        print(f"✔ Dominios detectados registrados en .spec/config.yaml: {', '.join(inventory['domains'])}")
+        print(f"[OK] Dominios detectados registrados en .spec/config.yaml: {', '.join(inventory['domains'])}")
 
     # 4. Enlazar openapi/proto en docs/technical/api-contracts.md si se encontró
     api_contracts_file = docs_dir / "technical" / "api-contracts.md"
@@ -354,7 +371,7 @@ def run_bootstrap(
         ac_text = ac_text.replace("openapi_or_proto_ref: N/A", f"openapi_or_proto_ref: {primary_spec}")
         ac_text = ac_text.replace("**Especificación Formal Vinculada:** `N/A`", f"**Especificación Formal Vinculada:** `{primary_spec}`")
         api_contracts_file.write_text(ac_text, encoding="utf-8")
-        print(f"✔ Vinculado contrato formal '{primary_spec}' en docs/technical/api-contracts.md")
+        print(f"[OK] Vinculado contrato formal '{primary_spec}' en docs/technical/api-contracts.md")
 
     # 5. Generar reporte guía .spec/bootstrap-report.md con checklist GPS
     def _cb(label: str) -> str:
@@ -432,10 +449,10 @@ last_bootstrap: "{today}"
 {graph_lines}
 """
     report_path.write_text(report_md, encoding="utf-8")
-    print(f"✔ Reporte de inventario y checklist GPS en: .spec/bootstrap-report.md")
+    print("[OK] Reporte de inventario y checklist GPS en: .spec/bootstrap-report.md")
 
     # 6. Sincronizar índices para reflejar dominios pendientes en docs/functional/index.md
     run_sync_index(project_root)
 
-    print("✨ Bootstrap completado. Ejecuta '/spec-bootstrap' en tu agente para sintetizar la arquitectura real.\n")
+    print("[OK] Bootstrap completado. Ejecuta '/spec-bootstrap' en tu agente para sintetizar la arquitectura real.\n")
     return report_path

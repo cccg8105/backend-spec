@@ -26,5 +26,7 @@ Este repositorio opera bajo **`backend-spec` v1.0** con validación estricta en 
    - Registra el `REQ-* (PATCH)` en `pending.md`, prepara el test de regresión, confirma brevemente e implementa el fix.
 4. **Gobernanza Brownfield y Auditoría:**
    - Trata `docs/backlog/audit-proposals.md` como solo lectura; nunca implementes código directamente desde allí salvo promoción explícita a `pending.md`.
-5. **Sincronización Graphify:** Tras pasar las pruebas, si existe `graphify-out/`, ejecuta `graphify update` (o `/graphify . --update`).
+5. **Seguridad y Dependabot (`gh` CLI):**
+   - Ante alertas de vulnerabilidades en paquetes, verifica `gh auth status`, diagnostica con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"` y el auditor local del ecosistema. Tramita parches compatibles por **Fast-Track (`PATCH`)** bajo `REQ-SEC-*` y valida con `backend-spec check --security`; si exige un upgrade `MAJOR` con impacto en código fuente o contratos, escala a `/spec-plan`.
+6. **Sincronización Graphify:** Tras pasar las pruebas, si existe `graphify-out/`, ejecuta `graphify update` (o `/graphify . --update`).
 <!-- BACKEND-SPEC:END -->

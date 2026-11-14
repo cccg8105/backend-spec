@@ -14,6 +14,8 @@
    - Register a compact `REQ-* (PATCH)` in `pending.md`, write a failing regression test, get quick confirmation, and apply the fix.
 5. **Brownfield Governance & Audit:**
    - Treat `docs/backlog/audit-proposals.md` as read-only; never apply source code changes directly without explicit promotion to `pending.md`.
-6. Workflows in `.windsurf/workflows/`: `/spec-plan`, `/spec-grill`, `/spec-execute`, and `/spec-bootstrap` (for brownfield onboarding with disk checklist).
-7. When `graphify-out/` exists, run `graphify update` (or `/graphify . --update`) after tests pass.
+6. **Security & Dependabot (`gh` CLI):**
+   - When handling vulnerable packages, check `gh auth status`, inspect `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"`, and the ecosystem local auditor. Route compatible patches/lockfile fixes via **Fast-Track (`PATCH`)** under `REQ-SEC-*` and verify with `backend-spec check --security`; escalate `MAJOR` upgrades affecting source code or contracts to `/spec-plan`.
+7. Workflows in `.windsurf/workflows/`: `/spec-plan`, `/spec-grill`, `/spec-execute`, and `/spec-bootstrap` (for brownfield onboarding with disk checklist).
+8. When `graphify-out/` exists, run `graphify update` (or `/graphify . --update`) after tests pass.
 <!-- BACKEND-SPEC:END -->

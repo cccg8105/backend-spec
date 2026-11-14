@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 cli_dir = Path(__file__).resolve().parent.parent
@@ -11,7 +12,7 @@ if str(cli_dir) not in sys.path:
     sys.path.insert(0, str(cli_dir))
 
 from backend_spec.commands.bootstrap_cmd import run_bootstrap
-from backend_spec.commands.check_cmd import run_check
+from backend_spec.commands.check_cmd import audit_github_dependabot_alerts, run_check
 from backend_spec.commands.init_cmd import run_init
 from backend_spec.commands.new_req_cmd import run_new_req
 from backend_spec.commands.resolve_cmd import run_resolve
@@ -266,6 +267,70 @@ flowchart TD
             timeout=20,
         )
         self.assertEqual(res_check.returncode, 0, msg=(res_check.stderr or "") + "\n" + (res_check.stdout or ""))
+
+    def test_check_security_dependabot_gh_cli(self):
+        run_init(self.test_dir, harness="antigravity")
+
+        # 1. Sin gh instalado en PATH: emite advertencia de prerrequisito sin romper run_check
+        with mock.patch("backend_spec.commands.check_cmd.shutil.which", return_value=None):
+            sec_errs, sec_warns, sec_infos = audit_github_dependabot_alerts(self.test_dir)
+            self.assertEqual(sec_errs, [])
+            self.assertEqual(len(sec_warns), 1)
+            self.assertIn("GitHub CLI (gh)", sec_warns[0])
+            self.assertEqual(sec_infos, [])
+            self.assertTrue(run_check(self.test_dir, check_security=True))
+
+        # 2. gh disponible y 0 alertas abiertas
+        empty_proc = subprocess.CompletedProcess(
+            args=["gh"], returncode=0, stdout="[]", stderr=""
+        )
+        with mock.patch("backend_spec.commands.check_cmd.shutil.which", return_value="gh"), mock.patch(
+            "backend_spec.commands.check_cmd.subprocess.run", return_value=empty_proc
+        ):
+            sec_errs, sec_warns, sec_infos = audit_github_dependabot_alerts(self.test_dir)
+            self.assertEqual(sec_errs, [])
+            self.assertEqual(sec_warns, [])
+            self.assertTrue(any("0 alertas de seguridad abiertas" in msg for msg in sec_infos))
+            self.assertTrue(run_check(self.test_dir, check_security=True))
+
+        # 3. Alertas high y medium detectadas: high bloquea, medium advierte
+        alerts_payload = [
+            {
+                "number": 21,
+                "security_advisory": {"severity": "high", "ghsa_id": "GHSA-1111-2222-3333"},
+                "security_vulnerability": {
+                    "severity": "high",
+                    "first_patched_version": {"identifier": "0.115.0"},
+                },
+                "dependency": {"package": {"name": "fastapi"}},
+            },
+            {
+                "number": 22,
+                "security_advisory": {"severity": "medium", "ghsa_id": "GHSA-4444-5555-6666"},
+                "security_vulnerability": {
+                    "severity": "medium",
+                    "first_patched_version": {"identifier": "2.0.35"},
+                },
+                "dependency": {"package": {"name": "sqlalchemy"}},
+            },
+        ]
+        alerts_proc = subprocess.CompletedProcess(
+            args=["gh"],
+            returncode=0,
+            stdout=json.dumps(alerts_payload),
+            stderr="",
+        )
+        with mock.patch("backend_spec.commands.check_cmd.shutil.which", return_value="gh"), mock.patch(
+            "backend_spec.commands.check_cmd.subprocess.run", return_value=alerts_proc
+        ):
+            sec_errs, sec_warns, _ = audit_github_dependabot_alerts(self.test_dir)
+            self.assertEqual(len(sec_errs), 1)
+            self.assertIn("fastapi", sec_errs[0])
+            self.assertIn("0.115.0", sec_errs[0])
+            self.assertIn("REQ-SEC-*", sec_errs[0])
+            self.assertEqual(len(sec_warns), 1)
+            self.assertIn("sqlalchemy", sec_warns[0])
+            self.assertFalse(run_check(self.test_dir, check_security=True))
 
 
 if __name__ == "__main__":

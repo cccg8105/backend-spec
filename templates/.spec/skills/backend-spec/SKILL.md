@@ -17,7 +17,7 @@ Esta skill guía al agente como Arquitecto e Ingeniero Backend mediante el **Pro
 | Impacto | Cuándo Aplica | Flujo Operativo |
 | :--- | :--- | :--- |
 | **`MAJOR` / `MINOR`** | Nuevos endpoints/eventos, cambios de reglas de negocio o persistencia. | **Carril Completo:** {{HARNESS_INTERVIEW_TRIGGER}} → Caso de Uso (YAML Frontmatter + Mermaid + OCL heurístico) → `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) → Test *Spec-First* → `pending.md` → `backend-spec sync` & `check` → Gatekeeper `/plan`. |
-| **`PATCH` (Fast-Track)** | Bugfixes, condiciones de carrera o refactors internos sin alterar contratos ni BD. | **Micro-Spec:** Sin caso de uso ni Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra `REQ-* (PATCH)` en `pending.md` → `backend-spec sync` → Test de regresión → Confirmación breve → Fix. |
+| **`PATCH` (Fast-Track)** | Bugfixes, condiciones de carrera, refactors internos o parches Dependabot compatibles en manifiesto/lockfile sin alterar contratos ni BD. | **Micro-Spec:** Sin caso de uso ni Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra `REQ-* (PATCH)` (`REQ-SEC-*` si es seguridad) en `pending.md` → `backend-spec sync` → Diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión → Confirmación breve → Fix. |
 
 ---
 
@@ -30,4 +30,4 @@ Esta skill guía al agente como Arquitecto e Ingeniero Backend mediante el **Pro
 6. **Onboarding Brownfield y Módulos Progresivos:**
    - En repositorios preexistentes, apóyate en la skill `backend-spec-bootstrap` (o `/spec-bootstrap`) y `.spec/bootstrap-report.md`.
    - Si una tarea toca un dominio que figura en `docs/functional/index.md` como `Detectado (Pendiente As-Is)`, documenta primero su caso de uso *As-Is* (y test de caracterización si la cobertura es nula) antes de planificar nuevas modificaciones.
-7. **Cierre y Graphify:** Al pasar los tests al 100%, ejecuta `graphify update` en consola (o `/graphify . --update` si existe `graphify-out/`) y ofrece archivar con `backend-spec resolve <REQ-ID> [--bump]`.
+7. **Cierre, Seguridad (`gh`) y Graphify:** Si modificaste dependencias o atiendes vulnerabilidades, diagnostica vía `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"` y valida con auditor local del ecosistema + `backend-spec check --security` (escalando upgrades `MAJOR` con impacto en código fuente a `/plan`). Al pasar los tests al 100%, ejecuta `graphify update` en consola (o `/graphify . --update` si existe `graphify-out/`) y archiva con `backend-spec resolve <REQ-ID> [--bump]`.

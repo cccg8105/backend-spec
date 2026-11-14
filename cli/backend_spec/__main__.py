@@ -7,6 +7,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
+from backend_spec import __version__
 from backend_spec.commands.bootstrap_cmd import run_bootstrap
 from backend_spec.commands.check_cmd import run_check
 from backend_spec.commands.init_cmd import run_init
@@ -19,7 +20,12 @@ from backend_spec.commands.update_cmd import run_update
 def main():
     parser = argparse.ArgumentParser(
         prog="backend-spec",
-        description="Framework y CLI v1.0 para desarrollo backend guiado por especificaciones con agentes de IA",
+        description=f"Framework y CLI v{__version__} para desarrollo backend guiado por especificaciones con agentes de IA",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"backend-spec {__version__}",
     )
     subparsers = parser.add_subparsers(dest="command", help="Comandos disponibles")
 
@@ -36,6 +42,28 @@ def main():
         choices=["semver", "calver", "sequential"],
         default="semver",
         help="Estrategia de versionamiento",
+    )
+    init_parser.add_argument(
+        "--ecosystem",
+        choices=[
+            "node",
+            "python",
+            "python_legacy",
+            "java_maven",
+            "kotlin_gradle",
+            "java_gradle",
+            "rust",
+            "go",
+            "dotnet",
+        ],
+        default=None,
+        help="Ecosistema backend a preconfigurar cuando se inicializa en un directorio vacío",
+    )
+    init_parser.add_argument(
+        "--mode",
+        choices=["auto", "greenfield", "brownfield"],
+        default="auto",
+        help="Modo de inicialización del proyecto (por defecto auto-detecta empty, scaffold o brownfield)",
     )
     init_parser.add_argument("-i", "--interactive", action="store_true", help="Modo interactivo")
     init_parser.add_argument("-f", "--force", action="store_true", help="Sobrescribir archivos existentes")
@@ -56,6 +84,11 @@ def main():
         "--dry-run",
         action="store_true",
         help="Previsualiza los cambios sin modificar ningún archivo en disco",
+    )
+    update_parser.add_argument(
+        "--refresh-stack",
+        action="store_true",
+        help="Re-detecta el manifiesto del proyecto y sincroniza .spec/config.yaml y docs/technical/tech-stack.md",
     )
     update_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
@@ -112,6 +145,11 @@ def main():
         action="store_true",
         help="Verifica git diff --cached para bloquear commits fantasma sin trazabilidad",
     )
+    check_parser.add_argument(
+        "--security",
+        action="store_true",
+        help="Consulta alertas abiertas de Dependabot en GitHub mediante GitHub CLI (gh)",
+    )
     check_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
     # Command: sync
@@ -152,6 +190,8 @@ def main():
             versioning=args.versioning,
             interactive=args.interactive,
             force=args.force,
+            ecosystem=args.ecosystem,
+            mode=args.mode,
         )
     elif args.command == "bootstrap":
         run_bootstrap(project_root=project_dir, mode=args.mode, reset=args.reset)
@@ -160,6 +200,7 @@ def main():
             target_dir=project_dir,
             harness=args.harness,
             dry_run=args.dry_run,
+            refresh_stack=args.refresh_stack,
         )
         sys.exit(0 if ok else 1)
     elif args.command == "req:new":
@@ -177,7 +218,11 @@ def main():
         if not req_id:
             sys.exit(1)
     elif args.command == "check":
-        success = run_check(project_root=project_dir, check_staged=args.staged)
+        success = run_check(
+            project_root=project_dir,
+            check_staged=args.staged,
+            check_security=args.security,
+        )
         sys.exit(0 if success else 1)
     elif args.command == "sync":
         run_sync_index(project_root=project_dir)

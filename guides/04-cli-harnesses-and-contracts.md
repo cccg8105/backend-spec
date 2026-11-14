@@ -1,0 +1,164 @@
+# Guía 04: Referencia de CLI, Harnesses, Estructura y Contratos
+
+Esta guía reúne la referencia técnica completa de instalación, los 7 subcomandos de `backend-spec` / `spec`, la anatomía del framework y de un proyecto inicializado, la coexistencia en monorepos y los esquemas JSON Draft-07.
+
+---
+
+## 1. Instalación, Ejecución Local y Actualización
+
+### Prerrequisitos del Sistema y GitHub CLI (`gh`)
+
+1. **Python `>=3.9`:** `backend-spec` está implementado íntegramente en biblioteca estándar sin dependencias externas en tiempo de ejecución y empaquetado con Hatchling.
+2. **Git:** Necesario para inicialización del historial y la activación del hook `.git/hooks/pre-commit`.
+3. **GitHub CLI (`gh`) — Prerrequisito para Diagnóstico de Vulnerabilidades (Dependabot):** Para que los agentes de IA y `backend-spec check --security` puedan consultar alertas de seguridad de GitHub y PRs de Dependabot automáticamente, instala `gh` y autentica tu sesión:
+
+```bash
+# Windows (winget)
+winget install --id GitHub.cli
+
+# macOS (Homebrew)
+brew install gh
+
+# Debian / Ubuntu Linux
+sudo apt update && sudo apt install gh
+
+# Autenticación y verificación de permisos sobre alertas de seguridad
+gh auth login
+gh auth status
+# Si tu token actual no tiene permiso para alertas de Dependabot en repos privados/propios:
+gh auth refresh -s security_events
+# Prueba rápida dentro del repositorio del proyecto:
+gh api "repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=1"
+```
+
+### Instalación y Actualización del CLI (`backend-spec` / `spec`)
+
+```bash
+# Instalación global recomendada desde GitHub con uv:
+uv tool install git+https://github.com/cccg8105/backend-spec.git
+
+# Alternativa con pipx o ejecución puntual sin instalar:
+pipx install git+https://github.com/cccg8105/backend-spec.git
+uvx --from git+https://github.com/cccg8105/backend-spec.git backend-spec --version
+
+# Instalación local editable / desde repositorio clonado (desarrollo):
+uv tool install --from . backend-spec
+pip install -e .
+
+# Actualización global del CLI y sincronización segura en un proyecto consumidor:
+uv tool upgrade backend-spec
+backend-spec update --dir . --dry-run
+backend-spec update --dir .
+```
+
+Dentro del repositorio clonado del framework también dispones de los wrappers locales [`spec`](../spec) (POSIX / Git Bash) y [`spec.ps1`](../spec.ps1) (PowerShell), los cuales invocan directamente [cli/main.py](../cli/main.py).
+
+---
+
+## 2. Catálogo de Subcomandos (`backend-spec` / `spec`)
+
+Ambas entradas de consola (`backend-spec` y su alias corto `spec`) comparten las mismas opciones, además de la bandera global `--version`:
+
+| Comando | Flags Principales | Propósito |
+| :--- | :--- | :--- |
+| `spec init` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--versioning {semver,calver,sequential}`, `--ecosystem {node,python,python_legacy,java_maven,kotlin_gradle,java_gradle,rust,go,dotnet}`, `--mode {auto,greenfield,brownfield}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, skills, `.graphifyignore`, `.gitignore` y `.git/hooks/pre-commit`. Distingue automáticamente directorio vacío (`empty`), boilerplate inicial (`scaffold`) y repositorio existente (`brownfield`). |
+| `spec update` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--dry-run`, `--refresh-stack` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/spec-*`, bloques delimitados en harnesses, `.graphifyignore`, migraciones desde `v0.x` y hook `pre-commit` **sin sobrescribir `docs/` vivas**. Con `--refresh-stack`, re-detecta el manifiesto y sincroniza `.spec/config.yaml` + `docs/technical/tech-stack.md`. |
+| `spec bootstrap` | `--dir DIR`, `--mode {auto,full,progressive}`, `--reset` | Escanea un proyecto existente (*Brownfield*), pre-pobla `tech-stack.md`, dominios en `.spec/config.yaml`, `api-contracts.md`, crea `audit-proposals.md` y genera `.spec/bootstrap-report.md` preservando casillas `- [x]`. |
+| `spec req:new [titulo]` | `--dir DIR`, `--domain DOMAIN`, `--priority {P1,P2,P3}`, `--impact {MAJOR,MINOR,PATCH}`, `--version TARGET_VERSION`, `--uc UC_REF`, `--fast-track`, `--from-audit FROM_AUDIT` | Registra un requerimiento `REQ-*` en `docs/backlog/pending.md` (o promueve un hallazgo `AUDIT-*` de `audit-proposals.md`), selecciona el patrón de artefactos según el ecosistema y sincroniza índices. |
+| `spec sync` | `--dir DIR` | Reconstruye de forma determinista las tablas `SYNC:BACKLOG_TABLE`, `SYNC:FUNCTIONAL_CATALOG` y `SYNC:PENDING_DOMAINS` en `docs/backlog/index.md` y `docs/functional/index.md`. |
+| `spec check` | `--dir DIR`, `--staged`, `--security` | Valida enlaces relativos físicos, existencia de los 5 documentos técnicos y `artifact_type`, esquemas Draft-07 de `UC-*` y `REQ-*`, fronteras `[MODIFY]`/`[DELETE]`, consistencia de `Referencia Funcional` en no-`PATCH`, sintaxis Mermaid, Rolling Window (`<= 3` filas), commits staged (`--staged`) y alertas abiertas de Dependabot en GitHub vía `gh` CLI (`--security`, bloqueante ante `critical`/`high`). |
+| `spec resolve <REQ-ID>` | `--dir DIR`, `--bump`, `--force-version` | Archiva el requerimiento en `docs/backlog/changelog.md`, sincroniza el backlog y, con `--bump`, actualiza la versión en el manifiesto y `.spec/config.yaml` con protección anti-downgrade (salvo `--force-version`). Ejecuta `graphify update` si existe `graphify-out/`. |
+
+---
+
+## 3. Estructura del Repositorio y del Proyecto Consumidor
+
+### Estructura del Framework (`backend-spec`)
+
+```text
+backend-spec/
+├── CHANGELOG.md                     # Historial SemVer 2.0.0 del framework
+├── README.md                        # Portada ejecutiva y navegación (Hub & Spoke)
+├── pyproject.toml                   # Empaquetado Hatchling (Python >=3.9, cero dependencias)
+├── spec / spec.ps1                  # Wrappers CLI locales POSIX y PowerShell
+│
+├── guides/                          # Guías operativas modulares por escenario
+│   ├── 01-new-projects-greenfield.md
+│   ├── 02-existing-projects-brownfield.md
+│   ├── 03-daily-workflow-two-speeds.md
+│   └── 04-cli-harnesses-and-contracts.md
+│
+├── cli/                             # Motor CLI en biblioteca estándar Python
+│   ├── main.py                      # Punto de entrada CLI UTF-8
+│   ├── tests/                       # Suites unitarias, de integración y E2E
+│   └── backend_spec/
+│       ├── commands/                # 7 subcomandos: init, update, bootstrap, req:new, sync, check, resolve
+│       ├── detector/                # ecosystem_detector (9 stacks + scaffold heuristic) y version_extractor
+│       └── validator/               # Parser YAML Frontmatter, validador Draft-07, enlaces y --staged
+│
+├── schemas/                         # 7 JSON Schemas Draft-07 (sin dependencias)
+├── harnesses/                       # Reglas gestionadas por harness (antigravity, claude, cursor, windsurf)
+├── templates/                       # Activos distribuibles (.spec/, hooks pre-commit, comandos/workflows)
+├── examples/
+│   └── sample-payment-api/          # Proyecto piloto validado con backend-spec check
+└── agent-prompts/                   # Protocolo agnóstico AGENTS.md y prompts modulares
+```
+
+### Estructura Generada en un Proyecto Consumidor
+
+```text
+mi-servicio-backend/
+├── .spec/
+│   ├── config.yaml                  # Ecosistema, version_file, patrones de test, dominios y harnesses
+│   ├── bootstrap-report.md          # Checklist GPS Brownfield (generado por spec bootstrap)
+│   └── templates/                   # 9 blueprints y ocl-guidelines.md de consulta para el agente
+├── docs/
+│   ├── functional/
+│   │   ├── index.md                 # Catálogo de UC-* y Módulos Legados Detectados (Just-In-Time)
+│   │   └── use-cases/               # Casos de uso con YAML Frontmatter + Mermaid + OCL heurístico
+│   ├── technical/
+│   │   ├── index.md                 # Índice técnico O(1)
+│   │   ├── database-model.md        # Modelo ER Mermaid, diccionario e índices
+│   │   ├── component-design.md      # Capas Clean/Hexagonal, secuencias e invariantes
+│   │   ├── api-contracts.md         # HTTP/gRPC, AsyncAPI, idempotencia, concurrencia y RBAC
+│   │   ├── tech-stack.md            # Núcleo tecnológico sincronizable, RFC 7807 y logging JSON
+│   │   └── deployment-strategy.md   # CI/CD, contenedores, health probes y rollback
+│   └── backlog/
+│       ├── index.md                 # Resumen del milestone activo
+│       ├── versioning-strategy.md   # Gobernanza SemVer / CalVer / Sequential + Fast-Track
+│       ├── pending.md               # Requerimientos activos con Fronteras y Artefactos
+│       ├── audit-proposals.md       # Buzón aislado de deuda técnica (solo lectura hasta promoción)
+│       └── changelog.md             # Historial inmutable de requerimientos resueltos
+├── .gitignore / .graphifyignore     # Exclusiones combinadas del repositorio
+├── .git/hooks/pre-commit            # Guardrail Git (backend-spec check --staged)
+└── [Adaptadores de harness]         # .gemini/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/
+```
+
+---
+
+## 4. Coexistencia en Monorepos y Bloques Gestionados
+
+Cuando un monorepo utiliza simultáneamente `backend-spec` y `frontend-spec`:
+- Las instrucciones compartidas en `CLAUDE.md` y `.windsurfrules` se encapsulan entre `<!-- BACKEND-SPEC:START -->` y `<!-- BACKEND-SPEC:END -->`.
+- El hook `.git/hooks/pre-commit` encapsula el guardrail backend entre `# BACKEND-SPEC:START` y `# BACKEND-SPEC:END`.
+- Al ejecutar `backend-spec update`, solo se reemplaza el bloque gestionado correspondiente, preservando intactos los bloques de `FRONTEND-SPEC` y cualquier regla personalizada del equipo fuera de los marcadores.
+
+---
+
+## 5. Catálogo de JSON Schemas Draft-07
+
+El validador interno ([schema_validator.py](../cli/backend_spec/validator/schema_validator.py)) verifica la estructura de artefactos y metadatos contra los 7 esquemas formales bajo [`schemas/`](../schemas/):
+
+| Esquema | Artefacto / Propósito Validado |
+| :--- | :--- |
+| [`schemas/requirement.schema.json`](../schemas/requirement.schema.json) | Bloques `### [REQ-...]` en `docs/backlog/pending.md` (`id`, prioridad, impacto, referencias, fronteras y criterios de aceptación). |
+| [`schemas/use-case.schema.json`](../schemas/use-case.schema.json) | Casos de uso en `docs/functional/use-cases/UC-*.md` (frontmatter, trigger, diagrama Mermaid, entradas/salidas y reglas de negocio con OCL opcional). |
+| [`schemas/technical/api-contracts.schema.json`](../schemas/technical/api-contracts.schema.json) | Contrato estructural para endpoints HTTP/gRPC, eventos asíncronos, idempotencia y garantías operativas. |
+| [`schemas/technical/component-design.schema.json`](../schemas/technical/component-design.schema.json) | Contrato estructural para diseño de componentes, fronteras e invariantes. |
+| [`schemas/technical/database-model.schema.json`](../schemas/technical/database-model.schema.json) | Contrato estructural para modelo entidad-relación, tablas e índices. |
+| [`schemas/technical/deployment-strategy.schema.json`](../schemas/technical/deployment-strategy.schema.json) | Contrato estructural para pipeline CI/CD, runtime, probes y rollout. |
+| [`schemas/technical/tech-stack.schema.json`](../schemas/technical/tech-stack.schema.json) | Contrato estructural para runtime, frameworks, ORM y políticas transversales. |
+
+---
+
+- Vuelve al índice principal en [README.md](../README.md).

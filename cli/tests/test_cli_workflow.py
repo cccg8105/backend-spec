@@ -1,5 +1,7 @@
 import json
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -9,6 +11,7 @@ cli_dir = Path(__file__).resolve().parent.parent
 if str(cli_dir) not in sys.path:
     sys.path.insert(0, str(cli_dir))
 
+from backend_spec import __version__
 from backend_spec.commands.check_cmd import run_check
 from backend_spec.commands.init_cmd import run_init
 from backend_spec.commands.new_req_cmd import run_new_req
@@ -95,6 +98,52 @@ class TestCLIWorkflow(unittest.TestCase):
 
         reqs_count, _ = run_sync_index(self.test_dir)
         self.assertEqual(reqs_count, 0)
+
+    def test_cli_version_and_init_ecosystem_greenfield_flags(self):
+        repo_root = Path(__file__).resolve().parents[2]
+        main_py = repo_root / "cli" / "main.py"
+
+        ver_res = subprocess.run(
+            [sys.executable, str(main_py), "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=15,
+        )
+        self.assertEqual(ver_res.returncode, 0, msg=ver_res.stderr)
+        self.assertIn(f"backend-spec {__version__}", ver_res.stdout)
+
+        empty_dir = self.test_dir / "empty-py-project"
+        empty_dir.mkdir()
+        init_res = subprocess.run(
+            [
+                sys.executable,
+                str(main_py),
+                "init",
+                "--dir",
+                str(empty_dir),
+                "--ecosystem",
+                "python",
+                "--mode",
+                "greenfield",
+                "--harness",
+                "antigravity",
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=20,
+        )
+        self.assertEqual(init_res.returncode, 0, msg=init_res.stderr + init_res.stdout)
+        self.assertIn("--refresh-stack", init_res.stdout)
+        # Verificar salida CLI sin emojis residuales
+        emojis = re.findall(r"[^\x00-\x7fáéíóúÁÉÍÓÚñÑüÜ¿¡—–•→«»]", init_res.stdout)
+        self.assertEqual(emojis, [])
+
+        cfg_text = (empty_dir / ".spec" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn(f'version: "{__version__}"', cfg_text)
+        self.assertIn('ecosystem: "python"', cfg_text)
+        self.assertIn('path: "pyproject.toml"', cfg_text)
 
 
 if __name__ == "__main__":

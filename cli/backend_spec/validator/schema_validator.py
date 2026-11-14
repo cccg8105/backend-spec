@@ -318,9 +318,9 @@ def extract_requirement_data(full_req_block: str) -> Dict[str, Any]:
 
 def count_rolling_history_rows(md_text: str) -> int:
     """
-    Cuenta las filas de datos en la tabla '## 📜 Historial de Revisiones'.
+    Cuenta las filas de datos en la tabla '## Historial de Revisiones' (con o sin icono legado).
     """
-    sec = re.search(r"##\s*📜\s*Historial de Revisiones.*?(?=\n##\s|\Z)", md_text, re.DOTALL)
+    sec = re.search(r"##\s*(?:📜\s*)?Historial de Revisiones.*?(?=\n##\s|\Z)", md_text, re.DOTALL)
     if not sec:
         return 0
     return len(_extract_markdown_table_rows(sec.group(0)))

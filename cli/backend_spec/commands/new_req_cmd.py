@@ -94,21 +94,21 @@ def run_new_req(
     changelog_file = project_root / "docs" / "backlog" / "changelog.md"
 
     if not pending_file.exists():
-        print("❌ Error: docs/backlog/pending.md no encontrado. Ejecuta 'backend-spec init' primero.")
+        print("[ERROR] docs/backlog/pending.md no encontrado. Ejecuta 'backend-spec init' primero.")
         return None
 
     if from_audit:
         audit_info = _find_audit_proposal(project_root, from_audit)
         if not audit_info:
-            print(f"❌ Error: No se encontró la propuesta de auditoría '{from_audit}' en docs/backlog/audit-proposals.md.")
+            print(f"[ERROR] No se encontró la propuesta de auditoría '{from_audit}' en docs/backlog/audit-proposals.md.")
             return None
         title = title or audit_info["title"]
         domain = audit_info["domain"]
         impact = audit_info["impact"]
         priority = priority if priority != "P2" else audit_info["priority"]
-        print(f"ℹ️  Promoviendo propuesta de auditoría [{audit_info['id']}]: '{title}' (Impacto: {impact}, Prioridad: {priority})")
+        print(f"[INFO] Promoviendo propuesta de auditoría [{audit_info['id']}]: '{title}' (Impacto: {impact}, Prioridad: {priority})")
     elif not title:
-        print("❌ Error: Debes proporcionar un título para el requerimiento o usar --from-audit <ID>.")
+        print("[ERROR] Debes proporcionar un título para el requerimiento o usar --from-audit <ID>.")
         return None
 
     pending_content = pending_file.read_text(encoding="utf-8")
@@ -211,14 +211,14 @@ def run_new_req(
 
     if from_audit:
         _mark_audit_proposal_promoted(project_root, from_audit, req_id)
-        print(f"✔ Estado de propuesta en docs/backlog/audit-proposals.md actualizado a 'Promovido a {req_id}'")
+        print(f"[OK] Estado de propuesta en docs/backlog/audit-proposals.md actualizado a 'Promovido a {req_id}'")
 
     run_sync_index(project_root)
 
-    print(f"✔ Requerimiento creado exitosamente: {req_id}")
-    print(f"📄 Archivo actualizado: docs/backlog/pending.md")
+    print(f"[OK] Requerimiento creado exitosamente: {req_id}")
+    print("[INFO] Archivo actualizado: docs/backlog/pending.md")
     if is_fast_track:
-        print("⚡ Modo Fast-Track (PATCH) activado: ceremonia ligera sin exigir nuevo caso de uso.\n")
+        print("[INFO] Modo Fast-Track (PATCH) activado: ceremonia ligera sin exigir nuevo caso de uso.\n")
     else:
-        print(f"👉 Asegúrate de crear/actualizar '{resolved_uc_ref}' antes de ejecutar 'backend-spec check'.\n")
+        print(f"[INFO] Asegúrate de crear/actualizar '{resolved_uc_ref}' antes de ejecutar 'backend-spec check'.\n")
     return req_id

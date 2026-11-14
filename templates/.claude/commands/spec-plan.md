@@ -3,7 +3,7 @@
 Inicia la formulación de un requerimiento en `backend-spec` evaluando primero el carril:
 1. Clasifica el cambio según `docs/backlog/versioning-strategy.md` (`MAJOR`, `MINOR` o `PATCH`).
 2. **Si es `PATCH` (Fast-Track, sin cambios de contrato ni BD):**
-   - Registra un bloque compacto `REQ-[DOMINIO]-[XXX]` con impacto `PATCH` y `Referencia Funcional: N/A (PATCH / Fast-Track)` en `docs/backlog/pending.md`.
+   - Registra un bloque compacto `REQ-[DOMINIO]-[XXX]` con impacto `PATCH` y `Referencia Funcional: N/A (PATCH / Fast-Track)` en `docs/backlog/pending.md` (usa dominio `sec` para parches de seguridad Dependabot compatibles diagnosticados vía `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"` y auditor local; escala upgrades `MAJOR` que alteren código fuente o contratos a Carril Completo).
    - Ejecuta `backend-spec sync` y `backend-spec check`, propón el test de regresión y pide confirmación rápida.
 3. **Si es `MAJOR` o `MINOR` (Carril Completo):**
    - Si existen ambigüedades, formula preguntas mediante `/spec-grill` (usando `AskUserQuestion`).

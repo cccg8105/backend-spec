@@ -13,8 +13,8 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `
 
 | Tipo de Cambio | Impacto | Carril Activado | Ceremonia Requerida |
 | :--- | :--- | :--- | :--- |
-| Nuevos endpoints, reglas de negocio, tablas o *breaking changes* | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/grill-me`) → Caso de Uso con YAML Frontmatter + Mermaid + Heurística OCL → `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) → Test *Spec-First* → `pending.md` → Gatekeeper `/plan`. |
-| Corrección de bug, condición de carrera, optimización o refactor interno sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra bloque compacto en `pending.md`, escribe test de regresión que reproduce el fallo, pide confirmación rápida y aplica el fix. |
+| Nuevos endpoints, reglas de negocio, tablas, *breaking changes* o upgrade `MAJOR` de dependencias que altere código fuente | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/grill-me`) -> Caso de Uso con YAML Frontmatter + Mermaid + Heurística OCL -> `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) -> Test *Spec-First* -> `pending.md` -> Gatekeeper `/plan`. |
+| Corrección de bug, condición de carrera, optimización, refactor interno o parche de seguridad Dependabot compatible en manifiesto/lockfile sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra bloque compacto en `pending.md` (ej. dominio `sec`), ejecuta diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión en rojo, pide confirmación rápida y aplica el fix. |
 
 ---
 
@@ -86,3 +86,18 @@ Si una solicitud de cambio toca un dominio que figura en `docs/functional/index.
    graphify update
    ```
    *(O invocando la skill del agente `/graphify . --update`)*. Respeta siempre `.graphifyignore`.
+
+---
+
+## AUDITORIA Y REMEDIACION DE VULNERABILIDADES (DEPENDABOT + GH CLI)
+
+Ante alertas de vulnerabilidades detectadas por GitHub Dependabot o solicitudes de auditoría de dependencias, el agente sigue estos 5 pasos obligatorios:
+
+1. **Pre-vuelo de GitHub CLI (`gh`):** Ejecuta `gh auth status` y resuelve el repositorio con `gh repo view --json nameWithOwner -q .nameWithOwner`. Si `gh` no está instalado o autenticado (o no existe remoto en GitHub), informa el prerrequisito al usuario (`gh auth login` / `gh auth refresh -s security_events`) y realiza *fallback* al auditor local del ecosistema (`npm audit`, `pnpm audit`, `pip-audit`, `cargo audit`, `govulncheck`, `dotnet list package --vulnerable`).
+2. **Extracción de Alertas y PRs del Bot:** Consulta `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=100"` (priorizando `critical` y `high`) extrayendo número de alerta, paquete, GHSA/CVE, ecosistema y `first_patched_version`, además de `gh pr list --author "app/dependabot" --state open` (y `gh pr checks <num>`) para reutilizar evidencia de CI.
+3. **Clasificación de Impacto (3 Rutas):**
+   - **Parche SemVer compatible o transitivo en lockfile:** Se tramita por **Carril Fast-Track (`PATCH`)**.
+   - **Upgrade `MAJOR` con *breaking changes* en `src/`/`app/`/`internal/` o cambios en contratos/`tech-stack.md`:** Detén el auto-fix directo, analiza impacto (`graphify` si aplica) y escala a **Carril Completo (`MINOR`/`MAJOR`)** presentando `/plan` (`/spec-plan`) para aprobación humana antes de tocar código fuente.
+   - **Sin parche disponible o falso positivo en tooling de desarrollo:** Presenta la evidencia al usuario y consulta si desea aplicar un *workaround* o descartar la alerta en GitHub con motivo explícito.
+4. **Trazabilidad Gatekeeper (`REQ-SEC-XXX`) y Ejecución:** Registra `backend-spec req:new "Remediacion Dependabot: <paquete/GHSA>" --domain sec --impact PATCH` declarando manifiestos y lockfiles en `Fronteras y Artefactos`. Aplica la actualización mínima segura a `first_patched_version` y corre `backend-spec update --refresh-stack` si cambia una versión documentada en `docs/technical/tech-stack.md`.
+5. **Verificación Doble y Cierre:** Verifica el auditor local del ecosistema sin vulnerabilidades tratadas, ejecuta la suite completa de pruebas del servicio, valida con `backend-spec check --security` y archiva el requerimiento con `backend-spec resolve REQ-SEC-XXX --bump`.

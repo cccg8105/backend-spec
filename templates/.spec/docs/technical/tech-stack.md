@@ -36,6 +36,9 @@ artifact_type: tech-stack
 ### C. Validación de Entradas
 - Todo input externo se valida estrictamente antes de invocar la capa de aplicación.
 
+### D. Higiene de Dependencias y Dependabot (`gh` CLI)
+- Diagnosticar vulnerabilidades abiertas con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"` (`backend-spec check --security`) y auditor local del ecosistema, aplicando parches compatibles bajo trazabilidad `REQ-SEC-*`.
+
 ---
 
 ## 📜 Historial de Revisiones (Últimos Cambios)

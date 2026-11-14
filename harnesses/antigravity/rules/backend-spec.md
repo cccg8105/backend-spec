@@ -42,4 +42,8 @@ Este proyecto opera bajo **`backend-spec` v1.0**. El agente gobierna el desarrol
 - En repositorios existentes, consulta `.spec/bootstrap-report.md` para continuar la checklist de progreso de la skill `backend-spec-bootstrap`.
 - Si un requerimiento toca un módulo listado como `Detectado (Pendiente As-Is)` en `docs/functional/index.md`, documenta primero su caso de uso *As-Is* antes de planificar los cambios nuevos.
 - Trata `docs/backlog/audit-proposals.md` como solo lectura (no ejecutes sus propuestas salvo promoción explícita a `pending.md`).
+
+### 5. Seguridad y Dependabot (`gh` CLI)
+- Ante alertas de vulnerabilidades en paquetes, verifica `gh auth status`, diagnostica con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"` y el auditor local del ecosistema (`pip-audit`, `npm/pnpm audit`, `cargo audit`, `govulncheck`, `dotnet list package --vulnerable`).
+- Tramita parches compatibles o actualizaciones de lockfile por **Fast-Track (`PATCH`)** bajo `REQ-SEC-*` y valida con `backend-spec check --security`; si exige un upgrade `MAJOR` con cambios en código fuente o contratos, escala a planificación (`/plan`).
 <!-- BACKEND-SPEC:END -->

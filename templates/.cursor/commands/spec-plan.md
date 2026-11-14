@@ -3,7 +3,7 @@
 Inicia el ciclo de especificación formal de `backend-spec`:
 1. Clasifica el impacto en `MAJOR`, `MINOR` o `PATCH` según `docs/backlog/versioning-strategy.md`.
 2. **Carril Fast-Track (`PATCH` sin cambios de contrato ni BD):**
-   - Registra un bloque compacto en `docs/backlog/pending.md` con `Referencia Funcional: N/A (PATCH / Fast-Track)`.
+   - Registra un bloque compacto en `docs/backlog/pending.md` con `Referencia Funcional: N/A (PATCH / Fast-Track)` (parches Dependabot compatibles entran como `REQ-SEC-*` verificados vía `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"` y auditor local; upgrades `MAJOR` que impacten código fuente pasan a Carril Completo).
    - Ejecuta `backend-spec sync` y `backend-spec check`, prepara el test de regresión y pide confirmación breve.
 3. **Carril Completo (`MAJOR` / `MINOR`):**
    - Si hay ambigüedades, formula preguntas mediante `/spec-grill` (usando `AskQuestion`).

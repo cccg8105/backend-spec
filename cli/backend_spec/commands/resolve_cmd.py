@@ -24,7 +24,7 @@ def run_resolve(
     changelog_file = docs_dir / "backlog" / "changelog.md"
 
     if not pending_file.exists() or not changelog_file.exists():
-        print("❌ Error: docs/backlog/pending.md o changelog.md no encontrados.")
+        print("[ERROR] docs/backlog/pending.md o changelog.md no encontrados.")
         return False
 
     pending_content = pending_file.read_text(encoding="utf-8")
@@ -33,7 +33,7 @@ def run_resolve(
     match = re.search(pattern, pending_content, re.DOTALL)
 
     if not match:
-        print(f"❌ Error: Requerimiento {req_id} no encontrado en pending.md.")
+        print(f"[ERROR] Requerimiento {req_id} no encontrado en pending.md.")
         return False
 
     req_block = match.group(1).strip()
@@ -49,7 +49,7 @@ def run_resolve(
     new_pending = pending_content[: match.start()] + pending_content[match.end() :]
     new_pending = re.sub(r"\n{3,}", "\n\n", new_pending).rstrip() + "\n"
     pending_file.write_text(new_pending, encoding="utf-8")
-    print(f"✔ Requerimiento {req_id} retirado de docs/backlog/pending.md")
+    print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/pending.md")
 
     run_sync_index(project_root)
 
@@ -81,7 +81,7 @@ def run_resolve(
         updated_changelog = changelog_content.rstrip() + new_release_section
 
     changelog_file.write_text(updated_changelog, encoding="utf-8")
-    print(f"✔ Requerimiento {req_id} registrado en docs/backlog/changelog.md")
+    print(f"[OK] Requerimiento {req_id} registrado en docs/backlog/changelog.md")
 
     # 3. Sincronizar archivo de versión SOLO cuando auto_bump=True
     if auto_bump:
@@ -105,14 +105,14 @@ def run_resolve(
                     and not force_version
                 ):
                     print(
-                        f"⚠️  Protección anti-downgrade: la versión objetivo ({clean_ver}) es menor "
+                        f"[WARN] Protección anti-downgrade: la versión objetivo ({clean_ver}) es menor "
                         f"que la versión actual del manifiesto ({current_manifest_ver}). "
                         f"No se modificó {manifest_path.name} (usa --force-version para forzar)."
                     )
                 else:
                     if manifest_path.exists() or manifest_fmt == "plain":
                         if update_version(manifest_path, manifest_fmt, clean_ver):
-                            print(f"✔ Manifiesto {manifest_path.name} actualizado a la versión {clean_ver}")
+                            print(f"[OK] Manifiesto {manifest_path.name} actualizado a la versión {clean_ver}")
                     next_ms = compute_next_milestone(clean_ver, scheme)
                     updated_cfg = re.sub(
                         r'^current_version:\s*["\']?[^"\'\r\n]+["\']?',
@@ -142,19 +142,19 @@ def run_resolve(
                 timeout=30,
             )
             if res.returncode == 0:
-                print("✔ Grafo de conocimiento graphify-out/ actualizado con 'graphify update'.")
+                print("[OK] Grafo de conocimiento graphify-out/ actualizado con 'graphify update'.")
             else:
                 print(
-                    "⚠️  No se pudo actualizar graphify-out/ automáticamente "
+                    "[WARN] No se pudo actualizar graphify-out/ automáticamente "
                     f"(código {res.returncode}). Ejecuta 'graphify update' o '/graphify . --update'."
                 )
         except FileNotFoundError:
             print(
-                "ℹ️  Directorio graphify-out/ detectado, pero 'graphify' no está en PATH. "
+                "[INFO] Directorio graphify-out/ detectado, pero 'graphify' no está en PATH. "
                 "Recuerda ejecutar '/graphify . --update' desde tu agente."
             )
         except Exception as exc:
-            print(f"⚠️  Aviso al invocar 'graphify update': {exc}")
+            print(f"[WARN] Aviso al invocar 'graphify update': {exc}")
 
-    print(f"\n🎉 ¡{req_id} resuelto y auditado correctamente!\n")
+    print(f"\n[OK] {req_id} resuelto y auditado correctamente.\n")
     return True

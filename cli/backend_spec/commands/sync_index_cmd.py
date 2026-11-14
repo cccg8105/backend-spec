@@ -91,10 +91,10 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
     docs_dir = project_root / "docs"
 
     if not docs_dir.exists():
-        print("❌ Error: docs/ no encontrado.")
+        print("[ERROR] docs/ no encontrado.")
         return 0, 0
 
-    print("\n🔄 Sincronizando catálogos index.md en disco...")
+    print("\n[INFO] Sincronizando catálogos index.md en disco...")
     synced_reqs = 0
     synced_ucs = 0
 
@@ -150,7 +150,7 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
             table_md,
         )
         backlog_index.write_text(updated_idx, encoding="utf-8")
-        print(f"✔ Sincronizados {synced_reqs} requerimientos en docs/backlog/index.md")
+        print(f"[OK] Sincronizados {synced_reqs} requerimientos en docs/backlog/index.md")
 
     # 2. Sincronizar docs/functional/index.md desde docs/functional/**/use-cases/*.md
     func_dir = docs_dir / "functional"
@@ -221,9 +221,9 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
             )
 
         func_index.write_text(updated_f_idx, encoding="utf-8")
-        print(f"✔ Sincronizados {synced_ucs} casos de uso en docs/functional/index.md")
+        print(f"[OK] Sincronizados {synced_ucs} casos de uso en docs/functional/index.md")
         if pending_domains:
-            print(f"ℹ️  {len(pending_domains)} dominios legados pendientes de levantamiento registrados en docs/functional/index.md")
+            print(f"[INFO] {len(pending_domains)} dominios legados pendientes de levantamiento registrados en docs/functional/index.md")
 
-    print("✨ Sincronización finalizada.\n")
+    print("[OK] Sincronización finalizada.\n")
     return synced_reqs, synced_ucs

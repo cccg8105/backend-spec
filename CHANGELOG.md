@@ -18,14 +18,31 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 
 ## [Unreleased]
 
-### Added
-- Integración del protocolo formal de diagnóstico (`/diagnose`) en el flujo `PATCH` (Fast-Track) de `agent-prompts/`.
-- Pautas de auditoría de diff y prevención de code smells (`/code-review`) y diseño con *test seams* en la ejecución de requerimientos.
-- Instrucciones de instalación remota directa vía Git (`uv tool install git+...`, `pipx`, `uvx`) en `README.md` para uso sin necesidad de clonar el repositorio.
-
 ### Planned
 - Soporte para exportación automática de contratos a colecciones Postman y OpenAPI 3.1.
 - Detección ampliada para arquitecturas Serverless (AWS Lambda, Cloudflare Workers).
+
+---
+
+## [1.2.0] - 2026-11-14
+
+### Added
+- Reestructuración documental bajo arquitectura Hub & Spoke: [README.md](README.md) ejecutivo (~46 líneas) enlazado a cuatro guías operativas modulares en `guides/` (`01-new-projects-greenfield.md`, `02-existing-projects-brownfield.md`, `03-daily-workflow-two-speeds.md`, `04-cli-harnesses-and-contracts.md`).
+- Detección inteligente de scaffolds iniciales (`_is_fresh_scaffold`) y nuevos campos aditivos `project_state` (`empty`, `scaffold`, `brownfield`) e `is_fresh_scaffold` en `detect_ecosystem()`, guiando proyectos recién creados hacia la Ceremonia de Fundación Día 0 en lugar de `bootstrap`.
+- Nuevas banderas en CLI: `--version` en el comando raíz, `--ecosystem` y `--mode {auto,greenfield,brownfield}` en `backend-spec init`, y `--refresh-stack` en `backend-spec update` (compatible con `--dry-run`) para re-detectar el manifiesto y sincronizar `.spec/config.yaml` + `docs/technical/tech-stack.md`.
+- Soporte explícito de `"dotnet"` en `ECOSYSTEM_SIGNATURES` y helper `get_ecosystem_signature()` en `ecosystem_detector.py`.
+- Integración del protocolo formal de diagnóstico (`/diagnose`) en el flujo `PATCH` (Fast-Track) de `agent-prompts/`.
+- Pautas de auditoría de diff y prevención de code smells (`/code-review`) y diseño con *test seams* en la ejecución de requerimientos.
+- Instrucciones de instalación remota directa vía Git (`uv tool install git+...`, `pipx`, `uvx`) en `README.md` y `guides/04-cli-harnesses-and-contracts.md`.
+- Protocolo estandarizado de **Diagnóstico y Remediación de Vulnerabilidades (Dependabot + GitHub CLI `gh`)**:
+  - Prerrequisito explícito de instalación y autenticación de **GitHub CLI (`gh`)** (`gh auth login`, scope `security_events`) en `README.md`, `guides/01-new-projects-greenfield.md` y `guides/04-cli-harnesses-and-contracts.md`.
+  - Flujo de 3 rutas documentado en `guides/03-daily-workflow-two-speeds.md`, `agent-prompts/AGENTS.md`, reglas multi-harness (`harnesses/`), skills/comandos (`templates/`) y `tech-stack.md`: **Ruta 1 (`PATCH` Fast-Track bajo `REQ-SEC-*`)**, **Ruta 2 (`MINOR`/`MAJOR` Carril Completo)** ante *breaking changes* en código fuente/contratos y **Ruta 3** para alertas sin parche o tooling de desarrollo.
+  - Nuevo flag opt-in `--security` en `backend-spec check` (`audit_github_dependabot_alerts()` en `check_cmd.py`) para consultar alertas abiertas de Dependabot en GitHub vía `gh` y bloquear con código `1` ante vulnerabilidades `critical` o `high`.
+
+### Changed
+- Normalización de salida de consola en todos los subcomandos CLI (`init`, `update`, `bootstrap`, `req:new`, `sync`, `check`, `resolve`), sustituyendo emojis por etiquetas ASCII consistentes (`[INFO]`, `[OK]`, `[WARN]`, `[ERROR]`).
+- Empaquetado `sdist` en `pyproject.toml` ampliado con `"guides/**"` y `"agent-prompts/**"`.
+- Actualización dinámica de versión del framework (`__version__`) en `.spec/config.yaml`, `backend-spec --help` y `backend-spec check`.
 
 ---
 
@@ -89,7 +106,8 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 
 ---
 
-[Unreleased]: https://github.com/cesarcardenas/backend-spec/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/cesarcardenas/backend-spec/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cesarcardenas/backend-spec/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/cesarcardenas/backend-spec/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cesarcardenas/backend-spec/compare/v0.1.0...v1.0.0
 [0.1.0]: https://github.com/cesarcardenas/backend-spec/releases/tag/v0.1.0

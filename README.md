@@ -1,142 +1,47 @@
-# backend-spec v1.1
+# backend-spec v1.2.0
 
 > **Framework y CLI de Especificación Viva para Ingeniería Backend asistida por Agentes de IA (Spec-Driven Backend)**
 
-`backend-spec` estructura la colaboración entre desarrolladores e Inteligencia Artificial en proyectos backend, sustituyendo el *"vibe coding"* por un flujo auditable de **Dos Velocidades**: máximo rigor arquitectónico en funcionalidades nuevas (`MAJOR`/`MINOR`) y fricción mínima en correcciones rápidas (`PATCH` *Fast-Track*), con onboarding asistido para proyectos existentes (*Brownfield*) y soporte multi-harness nativo.
+`backend-spec` estructura la colaboración entre desarrolladores y agentes de IA en servicios backend (**Node.js/TS, Python, Java, Kotlin, Rust, Go y .NET**) para erradicar el *"vibe coding"* mediante cinco pilares:
+
+1. **Fuente Única de Verdad (`docs/`):** Separa los moldes del agente (`.spec/templates/`) de la arquitectura viva (`functional/`, `technical/`, `backlog/`).
+2. **Inmutabilidad SemVer e Integración con Manifiestos:** Sincroniza versiones en `package.json`, `pyproject.toml`, `pom.xml`, `build.gradle*`, `Cargo.toml`, `*.csproj` o `VERSION` (Go) con protección anti-downgrade.
+3. **Validación Determinista Draft-07, OCL y Seguridad:** Verifica enlaces físicos, diagramas Mermaid, invariantes OCL heurísticos, Rolling Window (`<= 3` filas), alertas de Dependabot vía GitHub CLI (`gh` / `backend-spec check --security`) y bloquea *commits fantasma* con `pre-commit`.
+4. **Flujo de Dos Velocidades:** Máximo rigor en `MAJOR`/`MINOR` (`UC-*`, contratos de idempotencia/concurrencia/RBAC y pruebas *Spec-First*) y carril ágil *Fast-Track* en `PATCH`.
+5. **Onboarding Multi-Harness:** Soporte nativo para **Antigravity, Claude Code, Cursor y Windsurf** con descubrimiento progresivo *Brownfield* y bloques delimitados seguros para monorepos.
 
 ---
 
-## Arquitectura del Proyecto Inicializado (`v1.1`)
+## Prerrequisitos e Instalación Rápida
 
-`backend-spec` separa limpiamente los **moldes del agente** (`.spec/templates/`) del **estado vivo del proyecto** (`docs/`):
+Antes de instalar y operar `backend-spec`, asegúrate de contar con los siguientes prerrequisitos:
 
-```text
-.spec/
-├── config.yaml                 # Ecosistema detectado, extensiones, versión y milestone
-├── bootstrap-report.md         # Checklist GPS e inventario automático para proyectos existentes (Brownfield)
-└── templates/                  # Blueprints de consulta para el Agente y el CLI
-    ├── _template_use_case.md
-    ├── _template_api_contracts.md
-    ├── _template_audit_proposals.md
-    ├── _template_database.md
-    ├── _template_components.md
-    ├── _template_tech_stack.md
-    ├── _template_deployment.md
-    ├── _template_test_spec.md
-    └── ocl-guidelines.md
-
-docs/
-├── functional/                 # [1] Dominio y Reglas de Negocio Puras
-│   ├── index.md                # Catálogo activo + Módulos Legados Detectados (Modo Progresivo)
-│   └── use-cases/              # Casos de uso con YAML Frontmatter + Mermaid + OCL
-│
-├── technical/                  # [2] Arquitectura Modular y Garantías Operativas
-│   ├── index.md                # Catálogo de navegación O(1) en tokens
-│   ├── database-model.md       # Modelo ER en Mermaid, diccionario e índices
-│   ├── component-design.md     # Capas Clean/Hexagonal, secuencia e invariantes inv OCL
-│   ├── api-contracts.md        # HTTP/gRPC, eventos AsyncAPI, idempotencia, concurrencia y RBAC
-│   ├── tech-stack.md           # Runtime, dependencias reales, RFC 7807 y logging JSON
-│   └── deployment-strategy.md  # Pipeline CI/CD, contenedorización, probes y rollout
-│
-└── backlog/                    # [3] Contratos de Ejecución y Versionamiento
-    ├── index.md                # Resumen vivo del milestone en desarrollo y accesos rápidos
-    ├── versioning-strategy.md  # Gobernanza SemVer / CalVer / Sequential + Fast-Track
-    ├── pending.md              # Requerimientos activos con fronteras estrictas de archivos
-    ├── audit-proposals.md      # Hallazgos Brownfield, código muerto y deuda técnica (aislado / solo lectura)
-    └── changelog.md            # Historial inmutable de requerimientos resueltos por release
-```
-
----
-
-## Capacidades Clave en v1.1
-
-* **Protocolo Gatekeeper de Dos Velocidades:**
-  * **Carril Completo (`MAJOR` / `MINOR`):** Entrevista (`/grill-me` en Antigravity o `/spec-grill` en Cursor/Claude/Windsurf) → Caso de Uso con YAML Frontmatter + Mermaid + OCL heurístico → `api-contracts.md` / `database-model.md` → Test *Spec-First* → Gatekeeper `/plan`.
-  * **Carril Fast-Track (`PATCH` / Hotfix):** Para correcciones sin cambios de contrato ni base de datos, omite crear casos de uso y diagramas nuevos; registra un Micro-Spec compacto en `pending.md`, exige test de regresión y aplica el fix sin burocracia.
-* **Onboarding Brownfield Asistido con Memoria GPS en Disco:**
-  * `backend-spec bootstrap` escanea controladores, modelos ORM/SQL, documentación antigua (detectando posibles desfases *doc drift*) y línea base de tests (`0%`, parcial, sólida).
-  * Genera `.spec/bootstrap-report.md` con checklist interactiva (`- [ ]` / `- [x]`) para que el agente avance por bloques sin perder contexto entre sesiones o compactaciones (`/compact`).
-  * Soporta modalidad **Completa** (`--mode full`) o **Progresiva** (`--mode progressive`), registrando dominios pendientes en `docs/functional/index.md` con la directiva *Just-In-Time*.
-  * Aísla deuda técnica y código muerto en `docs/backlog/audit-proposals.md`, permitiendo promoverlos cuando se desee vía `backend-spec req:new --from-audit AUDIT-...`.
-* **Paridad Multi-Harness de Entrevista (`spec-grill`):**
-  * Resuelve la falta de un comando `/grill-me` nativo en otros entornos instalando la skill y comando `/spec-grill` adaptado a la UI nativa de **Claude Code** (`AskUserQuestion`), **Cursor** (`AskQuestion`) y **Windsurf** (pausa estructurada `A/B/C`), conservando `/grill-me` nativo en **Google Antigravity**.
-* **Contratos Operativos Backend (`api-contracts.md`):** Modela explícitamente `Idempotency-Key`, nivel de aislamiento/concurrencia (`FOR UPDATE` vs. *optimistic locking*), autorización RBAC/anti-IDOR y presupuestos de latencia/timeouts.
-* **Validación Real con JSON Schemas y Pre-commit Anti-Fantasmas:** `backend-spec check --staged` valida enlaces físicos, esquemas de `schemas/`, fronteras `[MODIFY]`/`[DELETE]` y bloquea *commits fantasma* en código fuente sin trazabilidad en `docs/backlog/` (con escape `git commit --no-verify` para emergencias).
-
----
-
-## Inicio Rápido
-
-El CLI está escrito íntegramente en **Python estándar (cero dependencias externas)** y empaquetado desde la raíz con Hatchling.
-
-### 1. Instalación remota sin clonar el repositorio (Recomendada):
-
-Puedes instalar y usar el CLI directamente desde GitHub en cualquier proyecto sin necesidad de descargar el código fuente de `backend-spec`:
+- **Python `>=3.9`** (solo biblioteca estándar; cero dependencias externas en tiempo de ejecución).
+- **GitHub CLI (`gh`)** instalado y autenticado (`gh auth login` con acceso a alertas de seguridad `security_events`), **prerrequisito** para el diagnóstico y remediación asistida de vulnerabilidades de Dependabot (`backend-spec check --security` / `spec check --security`).
 
 ```bash
-# Instalación global con uv:
 uv tool install git+https://github.com/cccg8105/backend-spec.git
-
-# O instalación con pipx:
-pipx install git+https://github.com/cccg8105/backend-spec.git
-
-# O ejecución al vuelo sin instalar (vía uvx):
-uvx --from git+https://github.com/cccg8105/backend-spec.git backend-spec init --harness all
 ```
 
-Una vez instalado, el comando `backend-spec` (y su alias `spec`) estará disponible en cualquier terminal de tu sistema.
-
-### 2. Uso en repositorios existentes (Brownfield):
-
-Desde la raíz de cualquier proyecto backend existente:
-
-```bash
-# Inicializar la estructura de especificación viva:
-backend-spec init --dir . --harness all --versioning semver
-
-# Escanear e inventariar la arquitectura actual:
-backend-spec bootstrap --dir .
-
-# Validar integridad documental y esquemas:
-backend-spec check --dir .
-```
-
-### 3. Desarrollo local y ejecución con wrappers locales:
+Consulta [`guides/04-cli-harnesses-and-contracts.md`](guides/04-cli-harnesses-and-contracts.md) para instalar GitHub CLI (`gh`), opciones con `pipx` o `uvx`, actualización no destructiva con `backend-spec update` o ejecución local mediante [`spec`](spec) y [`spec.ps1`](spec.ps1).
 
 ---
 
-## Actualización del Framework en Proyectos Existentes (`spec update`)
+## Guías por Escenario de Uso
 
-Cuando este repositorio se actualiza con mejoras en reglas de agentes, nuevos esquemas, blueprints o hooks:
+Elige la guía operativa según el estado actual de tu repositorio:
 
-1. **Actualiza el CLI en tu sistema:**
-   ```bash
-   uv tool install . --reinstall
-   # O si está instalado desde un repositorio Git:
-   uv tool upgrade backend-spec
-   ```
-
-2. **Refresca de forma segura el proyecto consumidor:**
-   ```bash
-   backend-spec update
-   # O previsualizar cambios sin escribir en disco:
-   backend-spec update --dry-run
-   ```
-
-`backend-spec update` garantiza:
-* **Protección de `docs/`:** Jamás toca ni sobrescribe tus casos de uso, arquitectura ni backlog.
-* **Bloques gestionados:** En `CLAUDE.md`, `.windsurfrules`, etc., actualiza únicamente la sección entre `<!-- BACKEND-SPEC:START -->` y `<!-- BACKEND-SPEC:END -->`, preservando cualquier directiva propia fuera del bloque.
-* **Fusión aditiva:** Añade nuevos patrones de exclusión a `.graphifyignore` sin duplicar ni borrar los tuyos.
-* **Migración no destructiva:** Si el proyecto venía de una versión anterior (`v0.x`), limpia plantillas viejas que residían en `docs/` y añade los nuevos pilares técnicos (`api-contracts.md`) de forma automática.
+| Escenario | Punto de Partida | Guía Paso a Paso |
+| :--- | :--- | :--- |
+| **1. Proyecto Nuevo con Scaffold** *(Recomendado)* | Acabas de crear la base con `nest new`, `uv init`, `cargo init`, `go mod init`, Spring Initializr o `dotnet new`. | [Guía 01 — Sección A: Nuevo con Scaffold](guides/01-new-projects-greenfield.md#escenario-a-repositorio-nuevo-con-scaffold) |
+| **2. Repositorio Totalmente Vacío** (*Zero-File*) | Carpeta vacía donde diseñas entidades, casos de uso y contratos API antes de instalar paquetes. | [Guía 01 — Sección B: Repositorio Vacío](guides/01-new-projects-greenfield.md#escenario-b-repositorio-totalmente-vacio) |
+| **3. Repositorio Existente (*Brownfield*)** | Servicio en desarrollo o producción que adoptará el framework con `backend-spec bootstrap`. | [Guía 02 — Adopción en Repositorios Existentes](guides/02-existing-projects-brownfield.md) |
+| **4. Flujo de Trabajo Diario** | Operación cotidiana del Carril Completo (`MAJOR`/`MINOR`), Fast-Track (`PATCH`) y harnesses. | [Guía 03 — Flujo Diario de Dos Velocidades](guides/03-daily-workflow-two-speeds.md) |
 
 ---
 
-## Estructura del Repositorio
+## Referencia Técnica y Recursos
 
-* `pyproject.toml`: Configuración de empaquetado raíz (Hatchling con `force-include` de plantillas, harnesses y esquemas).
-* `CHANGELOG.md`: Historial de versiones del framework y CLI adherido a SemVer 2.0 y Keep a Changelog.
-* `cli/`: Implementación en Python estándar del CLI (`init`, `bootstrap`, `req:new`, `sync`, `check`, `resolve`), detectores de ecosistema y validador de JSON Schema / YAML Frontmatter.
-* `schemas/`: Esquemas formales Draft-07 para casos de uso, requerimientos y documentos técnicos.
-* `templates/`: Blueprints de `.spec/templates/`, plantillas base limpias de `docs/`, hook `pre-commit` y comandos por harness.
-* `harnesses/` y `agent-prompts/`: Instrucciones canónicas y adaptadores específicos para Antigravity, Cursor, Claude Code y Windsurf.
-* `examples/sample-payment-api/`: Proyecto de referencia completo validado con `backend-spec check`.
+* **[Guía 04: CLI, Harnesses, Estructura y Contratos (`v1.0.0+`)](guides/04-cli-harnesses-and-contracts.md):** Catálogo completo de los 7 subcomandos (`init`, `update`, `bootstrap`, `req:new`, `sync`, `check`, `resolve`), estructura del framework y del proyecto consumidor, coexistencia en monorepos (`BACKEND-SPEC:START/END`) y los 7 JSON Schemas Draft-07.
+* **[Proyecto Piloto (`examples/sample-payment-api/`)](examples/sample-payment-api/):** Ejemplo completo de especificación de pagos validada con `backend-spec check` ([índice técnico](examples/sample-payment-api/docs/technical/index.md) y [caso de uso `UC-BILL-001`](examples/sample-payment-api/docs/functional/use-cases/UC-BILL-001-process-charge.md)).
+* **[Historial de Versiones (`CHANGELOG.md`)](CHANGELOG.md):** Registro SemVer 2.0.0 del framework (`v0.1.0` -> `v1.2.0`).

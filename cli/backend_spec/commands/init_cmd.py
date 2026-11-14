@@ -2,9 +2,14 @@ import datetime
 import shutil
 import stat
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
-from backend_spec.detector.ecosystem_detector import detect_ecosystem, ECOSYSTEM_SIGNATURES
+from backend_spec import __version__
+from backend_spec.detector.ecosystem_detector import (
+    ECOSYSTEM_SIGNATURES,
+    detect_ecosystem,
+    get_ecosystem_signature,
+)
 from backend_spec.detector.version_extractor import extract_version, compute_next_milestone
 from backend_spec.validator.schema_validator import locate_framework_asset
 from backend_spec.commands.update_cmd import (
@@ -33,10 +38,12 @@ def run_init(
     versioning: str = "semver",
     interactive: bool = False,
     force: bool = False,
+    ecosystem: Optional[str] = None,
+    mode: str = "auto",
 ):
     target_dir = Path(target_dir).resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\n🚀 Inicializando backend-spec v1.1 en: {target_dir}")
+    print(f"\n[INFO] Inicializando backend-spec v{__version__} en: {target_dir}")
 
     templates_root = locate_framework_asset("templates")
     harnesses_root = locate_framework_asset("harnesses")
@@ -47,44 +54,50 @@ def run_init(
             "Verifica la instalación del paquete (templates/.spec/docs)."
         )
 
-    # 1. Detección Greenfield vs Brownfield
+    # 1. Detección Greenfield (empty/scaffold) vs Brownfield
     detection = detect_ecosystem(target_dir)
-    print(f"ℹ️  {detection['message']}")
+    print(f"[INFO] {detection['message']}")
 
-    selected_sig = {
-        "ecosystem": "node",
-        "name": "Node.js / TypeScript",
-        "manifest": "package.json",
-        "version_file": "package.json",
-        "format": "json",
-        "field": "version",
-        "src_ext": ".ts",
-        "src_dir": "src",
-        "test_pattern": "tests/unit/{slug}.spec.ts",
-    }
+    selected_sig = get_ecosystem_signature("node")
     current_version = "0.1.0"
 
-    if detection["mode"] == "brownfield" and detection["detected"]:
+    if ecosystem:
+        selected_sig = get_ecosystem_signature(ecosystem)
+        print(
+            f"[INFO] Ecosistema fijado por flag --ecosystem: "
+            f"{selected_sig['name']} ({selected_sig['ecosystem']})"
+        )
+        ver_path = (
+            detection["version_path"]
+            if detection.get("detected") and detection["detected"].get("ecosystem") == ecosystem
+            else target_dir / selected_sig["version_file"]
+        )
+        if ver_path.exists() and ver_path.is_file():
+            extracted = extract_version(ver_path, selected_sig["format"])
+            if extracted:
+                current_version = extracted
+                print(f"[OK] Versión actual detectada en {ver_path.name}: {current_version}")
+    elif detection["mode"] == "brownfield" and detection["detected"]:
         selected_sig = detection["detected"]
         version_path = detection["version_path"]
         extracted = extract_version(version_path, selected_sig["format"])
         if extracted:
             current_version = extracted
-            print(f"✔ Versión actual detectada en {version_path.name}: {current_version}")
+            print(f"[OK] Versión actual detectada en {version_path.name}: {current_version}")
         elif selected_sig["format"] == "plain" and not version_path.exists():
             version_path.write_text(f"{current_version}\n", encoding="utf-8")
-            print(f"✔ Creado archivo de versión para Go: {version_path.name} ({current_version})")
+            print(f"[OK] Creado archivo de versión para Go: {version_path.name} ({current_version})")
 
     if interactive:
-        if detection["mode"] == "greenfield" or not detection["detected"]:
+        if not ecosystem and (detection["mode"] == "greenfield" or not detection["detected"]):
             print("\nConfiguración de ecosistema backend:")
             for idx, sig in enumerate(ECOSYSTEM_SIGNATURES, 1):
-                print(f"  {idx}. {sig['name']}")
+                print(f"  {idx}. {sig['name']} ({sig['ecosystem']})")
             try:
                 choice = input(f"Selecciona ecosistema (1-{len(ECOSYSTEM_SIGNATURES)}) [1]: ").strip()
                 sel_idx = int(choice) - 1 if choice else 0
                 if 0 <= sel_idx < len(ECOSYSTEM_SIGNATURES):
-                    selected_sig = ECOSYSTEM_SIGNATURES[sel_idx]
+                    selected_sig = dict(ECOSYSTEM_SIGNATURES[sel_idx])
             except Exception:
                 pass
 
@@ -99,6 +112,19 @@ def run_init(
                 current_version = ver_in.lstrip("vV")
         except Exception:
             pass
+
+    if mode == "greenfield":
+        has_manifest = bool(detection.get("detected")) or (target_dir / selected_sig["manifest"]).is_file()
+        effective_state = "scaffold" if has_manifest else "empty"
+    elif mode == "brownfield":
+        effective_state = "brownfield"
+    else:
+        effective_state = str(
+            detection.get(
+                "project_state",
+                "empty" if detection["mode"] == "greenfield" else "brownfield",
+            )
+        )
 
     if current_version == "0.1.0" and versioning == "calver":
         today_dt = datetime.date.today()
@@ -121,7 +147,7 @@ def run_init(
             dest_bp = blueprints_dest / bp_file.name
             if not dest_bp.exists() or force:
                 shutil.copy2(bp_file, dest_bp)
-        print("✔ Blueprints del agente instalados en: .spec/templates/")
+        print("[OK] Blueprints del agente instalados en: .spec/templates/")
 
     # 3. Renderizar documentos base limpios en docs/
     placeholders = {
@@ -148,7 +174,7 @@ def run_init(
             if not dest_md.exists() or force:
                 raw_text = src_md.read_text(encoding="utf-8")
                 dest_md.write_text(_render_placeholders(raw_text, placeholders), encoding="utf-8")
-        print(f"✔ Inicializado módulo limpio: docs/{comp}")
+        print(f"[OK] Inicializado módulo limpio: docs/{comp}")
 
     use_cases_dir = docs_dir / "functional" / "use-cases"
     use_cases_dir.mkdir(parents=True, exist_ok=True)
@@ -166,10 +192,10 @@ def run_init(
 
     # 4. Generar .spec/config.yaml enriquecido
     config_content = f"""# ==============================================================================
-# backend-spec v1.1 - Configuración del Proyecto
+# backend-spec v{__version__} - Configuración del Proyecto
 # ==============================================================================
 
-version: "1.1.0"
+version: "{__version__}"
 project_name: "{target_dir.name}"
 ecosystem: "{selected_sig['ecosystem']}"
 runtime_name: "{selected_sig['name']}"
@@ -198,20 +224,20 @@ paths:
   templates: ".spec/templates"
 """
     (spec_dir / "config.yaml").write_text(config_content, encoding="utf-8")
-    print("✔ Generado archivo de configuración: .spec/config.yaml")
+    print("[OK] Generado archivo de configuración: .spec/config.yaml")
 
     # 5. Copiar .graphifyignore y .gitignore
     graphifyignore_src = templates_root / ".graphifyignore"
     graphifyignore_dest = target_dir / ".graphifyignore"
     if graphifyignore_src.exists() and (not graphifyignore_dest.exists() or force):
         shutil.copy2(graphifyignore_src, graphifyignore_dest)
-        print("✔ Generado archivo de exclusión: .graphifyignore")
+        print("[OK] Generado archivo de exclusión: .graphifyignore")
 
     gitignore_src = templates_root / ".gitignore"
     gitignore_dest = target_dir / ".gitignore"
     if gitignore_src.exists() and not gitignore_dest.exists():
         shutil.copy2(gitignore_src, gitignore_dest)
-        print("✔ Generado archivo base: .gitignore")
+        print("[OK] Generado archivo base: .gitignore")
 
     # 6. Instalar Harness Adapters y Skills
     if harnesses_root and harnesses_root.exists():
@@ -222,11 +248,11 @@ paths:
                 src_rule = harnesses_root / "antigravity" / "rules" / "backend-spec.md"
                 if src_rule.exists():
                     _update_managed_markdown(gemini_rules / "backend-spec.md", src_rule, dry_run=False)
-                    print("✔ Adaptador instalado: .gemini/rules/backend-spec.md (Google Antigravity)")
+                    print("[OK] Adaptador instalado: .gemini/rules/backend-spec.md (Google Antigravity)")
 
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
-                    print(f"✔ Skills Antigravity instaladas: {', '.join(skills_inst)}")
+                    print(f"[OK] Skills Antigravity instaladas: {', '.join(skills_inst)}")
 
             elif h == "cursor":
                 cursor_rules = target_dir / ".cursor" / "rules"
@@ -236,16 +262,16 @@ paths:
                 src = harnesses_root / "cursor" / "rules" / "backend-spec.mdc"
                 if src.exists():
                     _update_managed_markdown(cursor_rules / "backend-spec.mdc", src, dry_run=False)
-                    print("✔ Adaptador instalado: .cursor/rules/backend-spec.mdc (Cursor)")
+                    print("[OK] Adaptador instalado: .cursor/rules/backend-spec.mdc (Cursor)")
                 cmd_src = templates_root / ".cursor" / "commands"
                 if cmd_src.exists():
                     for f in cmd_src.glob("*.md"):
                         shutil.copy2(f, cursor_commands / f.name)
-                        print(f"✔ Comando Cursor instalado: .cursor/commands/{f.name}")
+                        print(f"[OK] Comando Cursor instalado: .cursor/commands/{f.name}")
 
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
-                    print(f"✔ Skills Cursor instaladas: {', '.join(skills_inst)}")
+                    print(f"[OK] Skills Cursor instaladas: {', '.join(skills_inst)}")
 
             elif h == "claude":
                 claude_commands = target_dir / ".claude" / "commands"
@@ -253,16 +279,16 @@ paths:
                 src = harnesses_root / "claude" / "CLAUDE.md"
                 if src.exists():
                     _update_managed_markdown(target_dir / "CLAUDE.md", src, dry_run=False)
-                    print("✔ Adaptador instalado: CLAUDE.md (Claude Code CLI)")
+                    print("[OK] Adaptador instalado: CLAUDE.md (Claude Code CLI)")
                 cmd_src = templates_root / ".claude" / "commands"
                 if cmd_src.exists():
                     for f in cmd_src.glob("*.md"):
                         shutil.copy2(f, claude_commands / f.name)
-                        print(f"✔ Comando Claude Code instalado: .claude/commands/{f.name}")
+                        print(f"[OK] Comando Claude Code instalado: .claude/commands/{f.name}")
 
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
-                    print(f"✔ Skills Claude Code instaladas: {', '.join(skills_inst)}")
+                    print(f"[OK] Skills Claude Code instaladas: {', '.join(skills_inst)}")
 
             elif h == "windsurf":
                 windsurf_workflows = target_dir / ".windsurf" / "workflows"
@@ -270,16 +296,16 @@ paths:
                 src = harnesses_root / "windsurf" / ".windsurfrules"
                 if src.exists():
                     _update_managed_markdown(target_dir / ".windsurfrules", src, dry_run=False)
-                    print("✔ Adaptador instalado: .windsurfrules (Windsurf)")
+                    print("[OK] Adaptador instalado: .windsurfrules (Windsurf)")
                 wf_src = templates_root / ".windsurf" / "workflows"
                 if wf_src.exists():
                     for f in wf_src.glob("*.md"):
                         shutil.copy2(f, windsurf_workflows / f.name)
-                        print(f"✔ Workflow Windsurf instalado: .windsurf/workflows/{f.name}")
+                        print(f"[OK] Workflow Windsurf instalado: .windsurf/workflows/{f.name}")
 
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
-                    print(f"✔ Skills Windsurf instaladas: {', '.join(skills_inst)}")
+                    print(f"[OK] Skills Windsurf instaladas: {', '.join(skills_inst)}")
 
     # 7. Instalar Git Pre-commit Hook si existe .git
     git_dir = target_dir / ".git"
@@ -288,9 +314,13 @@ paths:
         if hook_src.exists():
             res_hook = _update_pre_commit_hook(target_dir, hook_src, dry_run=False)
             if res_hook != "NO_GIT":
-                print("✔ Git Hook instalado: .git/hooks/pre-commit (Validación --staged contra commits fantasma)")
+                print("[OK] Git Hook instalado: .git/hooks/pre-commit (Validación --staged contra commits fantasma)")
 
-    print("\n✨ ¡backend-spec v1.1 inicializado con éxito!")
-    if detection["mode"] == "brownfield":
-        print("👉 Proyecto existente detectado: ejecuta 'backend-spec bootstrap' (o '/spec-bootstrap') para inventariar tu arquitectura actual.")
-    print("👉 Explora 'docs/technical/index.md' y 'docs/backlog/pending.md'.\n")
+    print(f"\n[OK] backend-spec v{__version__} inicializado con éxito.")
+    if effective_state == "brownfield":
+        print("[INFO] Proyecto existente detectado: ejecuta 'backend-spec bootstrap' (o '/spec-bootstrap') para inventariar tu arquitectura actual.")
+    elif effective_state == "scaffold":
+        print("[INFO] Scaffold inicial detectado: realiza la Ceremonia de Fundación Día 0 en 'docs/technical/' y crea 'REQ-CORE-001' (no requiere 'backend-spec bootstrap').")
+    else:
+        print("[INFO] Proyecto vacío inicializado: tras crear el manifiesto del lenguaje/framework, ejecuta 'backend-spec update --refresh-stack' para alinear .spec/config.yaml y docs/technical/tech-stack.md.")
+    print("[INFO] Explora 'docs/technical/index.md' y 'docs/backlog/pending.md'.\n")
