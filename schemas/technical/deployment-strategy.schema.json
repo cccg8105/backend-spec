@@ -10,6 +10,30 @@
     "rollout_strategy"
   ],
   "properties": {
+    "branching_model": {
+      "type": "string",
+      "enum": ["trunk-based", "github-flow", "gitflow"],
+      "description": "Modelo de ramas y promocion (recomendado: github-flow / trunk-based)"
+    },
+    "environments": {
+      "type": "object",
+      "properties": {
+        "staging": {
+          "type": "object",
+          "properties": {
+            "trigger": { "type": "string" },
+            "github_environment": { "type": "string" }
+          }
+        },
+        "production": {
+          "type": "object",
+          "properties": {
+            "trigger": { "type": "string" },
+            "github_environment": { "type": "string" }
+          }
+        }
+      }
+    },
     "pipeline_diagram_mermaid": {
       "type": "string",
       "description": "Diagrama de flujo del pipeline CI/CD en sintaxis Mermaid flowchart"
@@ -31,7 +55,19 @@
         "properties": {
           "name": { "type": "string" },
           "description": { "type": "string" },
-          "is_secret": { "type": "boolean" }
+          "is_secret": { "type": "boolean" },
+          "required": { "type": "boolean" },
+          "ci_source": {
+            "type": "string",
+            "enum": ["github_var", "github_secret", "vault", "runtime_env"]
+          },
+          "environments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["local", "staging", "production"]
+            }
+          }
         }
       }
     },

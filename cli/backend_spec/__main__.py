@@ -65,6 +65,12 @@ def main():
         default="auto",
         help="Modo de inicialización del proyecto (por defecto auto-detecta empty, scaffold o brownfield)",
     )
+    init_parser.add_argument(
+        "--ci",
+        choices=["none", "github"],
+        default="none",
+        help="Instala guardrail CI de gobernanza (ej. github -> .github/workflows/backend-spec-check.yml)",
+    )
     init_parser.add_argument("-i", "--interactive", action="store_true", help="Modo interactivo")
     init_parser.add_argument("-f", "--force", action="store_true", help="Sobrescribir archivos existentes")
     init_parser.add_argument("--dir", default=".", help="Directorio destino (por defecto .)")
@@ -89,6 +95,12 @@ def main():
         "--refresh-stack",
         action="store_true",
         help="Re-detecta el manifiesto del proyecto y sincroniza .spec/config.yaml y docs/technical/tech-stack.md",
+    )
+    update_parser.add_argument(
+        "--ci",
+        choices=["none", "github"],
+        default=None,
+        help="Instala o actualiza guardrail CI de gobernanza (por defecto actualiza solo si ya existe gestionado)",
     )
     update_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
@@ -192,6 +204,7 @@ def main():
             force=args.force,
             ecosystem=args.ecosystem,
             mode=args.mode,
+            ci=args.ci,
         )
     elif args.command == "bootstrap":
         run_bootstrap(project_root=project_dir, mode=args.mode, reset=args.reset)
@@ -201,6 +214,7 @@ def main():
             harness=args.harness,
             dry_run=args.dry_run,
             refresh_stack=args.refresh_stack,
+            ci=args.ci,
         )
         sys.exit(0 if ok else 1)
     elif args.command == "req:new":

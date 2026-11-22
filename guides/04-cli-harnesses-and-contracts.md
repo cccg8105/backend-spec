@@ -67,8 +67,8 @@ Ambas entradas de consola (`backend-spec` y su alias corto `spec`) comparten las
 
 | Comando | Flags Principales | Propósito |
 | :--- | :--- | :--- |
-| `spec init` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--versioning {semver,calver,sequential}`, `--ecosystem {node,python,python_legacy,java_maven,kotlin_gradle,java_gradle,rust,go,dotnet}`, `--mode {auto,greenfield,brownfield}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, skills, `.graphifyignore`, `.gitignore` y `.git/hooks/pre-commit`. Distingue automáticamente directorio vacío (`empty`), boilerplate inicial (`scaffold`) y repositorio existente (`brownfield`). |
-| `spec update` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--dry-run`, `--refresh-stack` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/spec-*`, bloques delimitados en harnesses, `.graphifyignore`, migraciones desde `v0.x` y hook `pre-commit` **sin sobrescribir `docs/` vivas**. Con `--refresh-stack`, re-detecta el manifiesto y sincroniza `.spec/config.yaml` + `docs/technical/tech-stack.md`. |
+| `spec init` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--versioning {semver,calver,sequential}`, `--ecosystem {node,python,python_legacy,java_maven,kotlin_gradle,java_gradle,rust,go,dotnet}`, `--mode {auto,greenfield,brownfield}`, `--ci {none,github}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, skills (incluyendo `backend-deploy`), `.graphifyignore`, `.gitignore`, `.git/hooks/pre-commit` y opcionalmente el guardrail `.github/workflows/backend-spec-check.yml` (`--ci github`). |
+| `spec update` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--dry-run`, `--refresh-stack`, `--ci {none,github}` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/spec-*`, bloques delimitados en harnesses, `.graphifyignore`, migraciones desde `v0.x`, hook `pre-commit` y workflow CI gestionado (`# BACKEND-SPEC-CI-MANAGED`) **sin sobrescribir `docs/` vivas**. Con `--refresh-stack`, re-detecta el manifiesto y sincroniza `.spec/config.yaml` + `docs/technical/tech-stack.md`. |
 | `spec bootstrap` | `--dir DIR`, `--mode {auto,full,progressive}`, `--reset` | Escanea un proyecto existente (*Brownfield*), pre-pobla `tech-stack.md`, dominios en `.spec/config.yaml`, `api-contracts.md`, crea `audit-proposals.md` y genera `.spec/bootstrap-report.md` preservando casillas `- [x]`. |
 | `spec req:new [titulo]` | `--dir DIR`, `--domain DOMAIN`, `--priority {P1,P2,P3}`, `--impact {MAJOR,MINOR,PATCH}`, `--version TARGET_VERSION`, `--uc UC_REF`, `--fast-track`, `--from-audit FROM_AUDIT` | Registra un requerimiento `REQ-*` en `docs/backlog/pending.md` (o promueve un hallazgo `AUDIT-*` de `audit-proposals.md`), selecciona el patrón de artefactos según el ecosistema y sincroniza índices. |
 | `spec sync` | `--dir DIR` | Reconstruye de forma determinista las tablas `SYNC:BACKLOG_TABLE`, `SYNC:FUNCTIONAL_CATALOG` y `SYNC:PENDING_DOMAINS` en `docs/backlog/index.md` y `docs/functional/index.md`. |
@@ -137,7 +137,9 @@ mi-servicio-backend/
 │       └── changelog.md             # Historial inmutable de requerimientos resueltos
 ├── .gitignore / .graphifyignore     # Exclusiones combinadas del repositorio
 ├── .git/hooks/pre-commit            # Guardrail Git (backend-spec check --staged)
-└── [Adaptadores de harness]         # .gemini/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/
+├── .github/workflows/
+│   └── backend-spec-check.yml       # Guardrail CI opt-in (--ci github, gestionado con marcador)
+└── [Adaptadores de harness]         # .gemini/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill backend-deploy)
 ```
 
 ---

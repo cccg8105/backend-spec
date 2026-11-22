@@ -18,6 +18,18 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 
 ## [Unreleased]
 
+### Added
+- Estrategia unificada de ramas y promoción (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`) en `templates/.spec/docs/technical/deployment-strategy.md`, `templates/.spec/templates/_template_deployment.md` y guías operativas, alineada con `resolve` (integración) vs. `resolve --bump` + tag (release) y con adaptación explícita para Brownfield y monorepos.
+- Contrato de variables de entorno por ambiente en `schemas/technical/deployment-strategy.schema.json` (propiedades opcionales aditivas `branching_model`, `environments`, `required`, `ci_source`, `environments` en items), tablas de variables (`vars.*` vs. `secrets.*`/Vault), `.env.example` sin credenciales y auditoría `gh variable/secret list`.
+- Nueva skill bajo demanda `backend-deploy` en `templates/.spec/skills/backend-deploy/SKILL.md`, instalada en los 4 harnesses (`antigravity`, `claude`, `cursor`, `windsurf`) y referenciada en `agent-prompts/` y `harnesses/`.
+- Flag opt-in `--ci {none,github}` en `backend-spec init` y `backend-spec update` para instalar/actualizar el guardrail de servidor `.github/workflows/backend-spec-check.yml` (`# BACKEND-SPEC-CI-MANAGED`) fijado al tag del framework, respetando workflows personalizados y otros workflows existentes.
+
+### Changed
+- Actualizados `agent-prompts/commands/02c_plan_deployment.md`, `guides/01-new-projects-greenfield.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md` con el flujo `backend-deploy` y `--ci github`.
+
+### Fixed
+- Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para resolver el fallo en runners `ubuntu-latest` (Ubuntu 26.04 sin binarios de Python 3.9 EOL) y el uso de `tomllib` (Python 3.11+) en la suite de pruebas de empaquetado.
+
 ### Planned
 - Soporte para exportación automática de contratos a colecciones Postman y OpenAPI 3.1.
 - Detección ampliada para arquitecturas Serverless (AWS Lambda, Cloudflare Workers).

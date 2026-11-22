@@ -17,7 +17,11 @@ from backend_spec.commands.init_cmd import run_init
 from backend_spec.commands.new_req_cmd import run_new_req
 from backend_spec.commands.resolve_cmd import run_resolve
 from backend_spec.commands.sync_index_cmd import run_sync_index
-from backend_spec.validator.schema_validator import count_rolling_history_rows
+from backend_spec.validator.schema_validator import (
+    count_rolling_history_rows,
+    load_json_schema,
+    validate_against_schema,
+)
 
 
 class TestValidatorAndNegativeCases(unittest.TestCase):
@@ -331,6 +335,56 @@ flowchart TD
             self.assertEqual(len(sec_warns), 1)
             self.assertIn("sqlalchemy", sec_warns[0])
             self.assertFalse(run_check(self.test_dir, check_security=True))
+
+    def test_deployment_strategy_schema_retrocompatibility(self):
+        schema = load_json_schema("technical/deployment-strategy.schema.json")
+        self.assertIsNotNone(schema)
+
+        legacy_payload = {
+            "pipeline_diagram_mermaid": "flowchart LR\nA-->B",
+            "containerization": {"multi_stage": True, "user_non_root": True},
+            "environment_variables": [
+                {"name": "PORT", "description": "HTTP port", "is_secret": False}
+            ],
+            "health_checks": {"liveness_path": "/health/live", "readiness_path": "/health/ready"},
+            "rollout_strategy": {"type": "rolling"},
+        }
+        self.assertEqual(validate_against_schema(legacy_payload, schema), [])
+
+        enriched_payload = {
+            **legacy_payload,
+            "branching_model": "github-flow",
+            "environments": {
+                "staging": {"trigger": "push:main", "github_environment": "staging"},
+                "production": {"trigger": "tag:v*.*.*", "github_environment": "production"},
+            },
+            "environment_variables": [
+                {
+                    "name": "DATABASE_URL",
+                    "description": "Postgres DSN",
+                    "is_secret": True,
+                    "required": True,
+                    "ci_source": "github_secret",
+                    "environments": ["local", "staging", "production"],
+                }
+            ],
+        }
+        self.assertEqual(validate_against_schema(enriched_payload, schema), [])
+
+        invalid_payload = {
+            **enriched_payload,
+            "branching_model": "invalid-flow",
+            "environment_variables": [
+                {
+                    "name": "PORT",
+                    "description": "HTTP port",
+                    "is_secret": False,
+                    "ci_source": "unsupported_source",
+                }
+            ],
+        }
+        errs = validate_against_schema(invalid_payload, schema)
+        self.assertEqual(len(errs), 2)
 
 
 if __name__ == "__main__":

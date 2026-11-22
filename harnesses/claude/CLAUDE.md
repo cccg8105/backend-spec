@@ -29,4 +29,5 @@ Este repositorio opera bajo **`backend-spec` v1.0** con validación estricta en 
 5. **Seguridad y Dependabot (`gh` CLI):**
    - Ante alertas de vulnerabilidades en paquetes, verifica `gh auth status`, diagnostica con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"` y el auditor local del ecosistema. Tramita parches compatibles por **Fast-Track (`PATCH`)** bajo `REQ-SEC-*` y valida con `backend-spec check --security`; si exige un upgrade `MAJOR` con impacto en código fuente o contratos, escala a `/spec-plan`.
 6. **Sincronización Graphify:** Tras pasar las pruebas, si existe `graphify-out/`, ejecuta `graphify update` (o `/graphify . --update`).
+7. **CI/CD y Releases (`backend-deploy`):** Para pipelines, variables por ambiente (`.env.example` + `vars.*`/`secrets.*`) o cortes `tag vX.Y.Z`, activa `.claude/skills/backend-deploy/SKILL.md` (`PR -> CI`, `main -> Staging`, `tag -> Producción` y auditoría con `gh variable/secret list`).
 <!-- BACKEND-SPEC:END -->

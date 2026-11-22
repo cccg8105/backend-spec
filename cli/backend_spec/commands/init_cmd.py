@@ -14,6 +14,7 @@ from backend_spec.detector.version_extractor import extract_version, compute_nex
 from backend_spec.validator.schema_validator import locate_framework_asset
 from backend_spec.commands.update_cmd import (
     _install_harness_skills,
+    _update_github_ci_workflow,
     _update_managed_markdown,
     _update_pre_commit_hook,
 )
@@ -40,6 +41,7 @@ def run_init(
     force: bool = False,
     ecosystem: Optional[str] = None,
     mode: str = "auto",
+    ci: str = "none",
 ):
     target_dir = Path(target_dir).resolve()
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -110,6 +112,12 @@ def run_init(
             ver_in = input(f"Versión inicial [{current_version}]: ").strip()
             if ver_in:
                 current_version = ver_in.lstrip("vV")
+            if ci == "none":
+                ci_in = input(
+                    "Instalar guardrail CI de GitHub Actions (.github/workflows/backend-spec-check.yml)? (s/N) [n]: "
+                ).strip().lower()
+                if ci_in in ("s", "si", "y", "yes"):
+                    ci = "github"
         except Exception:
             pass
 
@@ -315,6 +323,21 @@ paths:
             res_hook = _update_pre_commit_hook(target_dir, hook_src, dry_run=False)
             if res_hook != "NO_GIT":
                 print("[OK] Git Hook instalado: .git/hooks/pre-commit (Validación --staged contra commits fantasma)")
+
+    # 8. Instalar guardrail CI opt-in si --ci github
+    if ci == "github":
+        ci_res = _update_github_ci_workflow(
+            target_dir, templates_root, ci="github", force=force, dry_run=False
+        )
+        if ci_res in ("CREATED", "UPDATED"):
+            print(
+                f"[OK] Guardrail CI instalado en .github/workflows/backend-spec-check.yml ({ci_res})"
+            )
+        elif ci_res == "SKIPPED_CUSTOM":
+            print(
+                "[INFO] .github/workflows/backend-spec-check.yml ya existe sin marcador gestionado "
+                "(conservado sin sobrescribir)"
+            )
 
     print(f"\n[OK] backend-spec v{__version__} inicializado con éxito.")
     if effective_state == "brownfield":

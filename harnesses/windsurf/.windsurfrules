@@ -18,4 +18,5 @@
    - When handling vulnerable packages, check `gh auth status`, inspect `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"`, and the ecosystem local auditor. Route compatible patches/lockfile fixes via **Fast-Track (`PATCH`)** under `REQ-SEC-*` and verify with `backend-spec check --security`; escalate `MAJOR` upgrades affecting source code or contracts to `/spec-plan`.
 7. Workflows in `.windsurf/workflows/`: `/spec-plan`, `/spec-grill`, `/spec-execute`, and `/spec-bootstrap` (for brownfield onboarding with disk checklist).
 8. When `graphify-out/` exists, run `graphify update` (or `/graphify . --update`) after tests pass.
+9. **CI/CD & Releases (`backend-deploy`):** For pipelines, per-environment variables (`.env.example` + GitHub `vars.*`/`secrets.*`), or release tags, load `.windsurf/skills/backend-deploy/SKILL.md` (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Production`, plus `gh variable/secret list` preflight).
 <!-- BACKEND-SPEC:END -->

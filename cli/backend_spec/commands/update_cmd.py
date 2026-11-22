@@ -185,6 +185,41 @@ def _update_pre_commit_hook(target_dir: Path, hook_src: Path, dry_run: bool = Fa
     return "INJECTED_INTO_EXISTING"
 
 
+def _update_github_ci_workflow(
+    target_dir: Path,
+    templates_root: Path,
+    ci: Optional[str] = None,
+    force: bool = False,
+    dry_run: bool = False,
+) -> str:
+    """Instala o actualiza el workflow gestionado .github/workflows/backend-spec-check.yml."""
+    if ci == "none":
+        return "SKIPPED"
+
+    src_wf = templates_root / ".github" / "workflows" / "backend-spec-check.yml"
+    if not src_wf.exists():
+        return "MISSING_TEMPLATE"
+
+    rendered = src_wf.read_text(encoding="utf-8").replace("{{FRAMEWORK_VERSION}}", __version__)
+    dest_wf = target_dir / ".github" / "workflows" / "backend-spec-check.yml"
+
+    if not dest_wf.exists():
+        if ci != "github":
+            return "NOT_INSTALLED"
+        if not dry_run:
+            dest_wf.parent.mkdir(parents=True, exist_ok=True)
+            dest_wf.write_text(rendered, encoding="utf-8")
+        return "CREATED"
+
+    existing = dest_wf.read_text(encoding="utf-8", errors="ignore")
+    if "# BACKEND-SPEC-CI-MANAGED" in existing or force:
+        if not dry_run:
+            dest_wf.write_text(rendered, encoding="utf-8")
+        return "UPDATED"
+
+    return "SKIPPED_CUSTOM"
+
+
 def _install_harness_skills(
     target_dir: Path,
     templates_root: Path,
@@ -218,50 +253,31 @@ def _install_harness_skills(
         res = res.replace("{{HARNESS_QUESTION_STRATEGY}}", strat)
         return res
 
-    if harness == "antigravity":
-        # Antigravity instala backend-spec y backend-spec-bootstrap (conserva /grill-me nativo)
-        skills_dest = target_dir / ".gemini" / "skills"
-        for sk in ("backend-spec", "backend-spec-bootstrap"):
-            src_file = skills_src / sk / "SKILL.md"
-            if src_file.exists():
-                dest_file = skills_dest / sk / "SKILL.md"
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    dest_file.write_text(_render_skill_text(src_file.read_text(encoding="utf-8")), encoding="utf-8")
-                installed_items.append(f".gemini/skills/{sk}/SKILL.md")
+    dest_map = {
+        "antigravity": (target_dir / ".gemini" / "skills", ".gemini/skills"),
+        "cursor": (target_dir / ".cursor" / "skills", ".cursor/skills"),
+        "claude": (target_dir / ".claude" / "skills", ".claude/skills"),
+        "windsurf": (target_dir / ".windsurf" / "skills", ".windsurf/skills"),
+    }
+    skills_by_harness = {
+        "antigravity": ("backend-spec", "backend-spec-bootstrap", "backend-deploy"),
+        "cursor": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+        "claude": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+        "windsurf": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+    }
 
-    elif harness == "cursor":
-        skills_dest = target_dir / ".cursor" / "skills"
-        for sk in ("backend-spec", "backend-spec-bootstrap", "spec-grill"):
-            src_file = skills_src / sk / "SKILL.md"
-            if src_file.exists():
-                dest_file = skills_dest / sk / "SKILL.md"
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    dest_file.write_text(_render_skill_text(src_file.read_text(encoding="utf-8")), encoding="utf-8")
-                installed_items.append(f".cursor/skills/{sk}/SKILL.md")
+    if harness not in dest_map:
+        return installed_items
 
-    elif harness == "claude":
-        skills_dest = target_dir / ".claude" / "skills"
-        for sk in ("backend-spec", "backend-spec-bootstrap", "spec-grill"):
-            src_file = skills_src / sk / "SKILL.md"
-            if src_file.exists():
-                dest_file = skills_dest / sk / "SKILL.md"
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    dest_file.write_text(_render_skill_text(src_file.read_text(encoding="utf-8")), encoding="utf-8")
-                installed_items.append(f".claude/skills/{sk}/SKILL.md")
-
-    elif harness == "windsurf":
-        skills_dest = target_dir / ".windsurf" / "skills"
-        for sk in ("backend-spec", "backend-spec-bootstrap", "spec-grill"):
-            src_file = skills_src / sk / "SKILL.md"
-            if src_file.exists():
-                dest_file = skills_dest / sk / "SKILL.md"
-                if not dry_run:
-                    dest_file.parent.mkdir(parents=True, exist_ok=True)
-                    dest_file.write_text(_render_skill_text(src_file.read_text(encoding="utf-8")), encoding="utf-8")
-                installed_items.append(f".windsurf/skills/{sk}/SKILL.md")
+    skills_dest, rel_prefix = dest_map[harness]
+    for sk in skills_by_harness[harness]:
+        src_file = skills_src / sk / "SKILL.md"
+        if src_file.exists():
+            dest_file = skills_dest / sk / "SKILL.md"
+            if not dry_run:
+                dest_file.parent.mkdir(parents=True, exist_ok=True)
+                dest_file.write_text(_render_skill_text(src_file.read_text(encoding="utf-8")), encoding="utf-8")
+            installed_items.append(f"{rel_prefix}/{sk}/SKILL.md")
 
     return installed_items
 
@@ -567,6 +583,7 @@ def run_update(
     harness: Optional[str] = None,
     dry_run: bool = False,
     refresh_stack: bool = False,
+    ci: Optional[str] = None,
 ) -> bool:
     target_dir = Path(target_dir).resolve()
     spec_dir = target_dir / ".spec"
@@ -727,6 +744,18 @@ def run_update(
         hook_res = _update_pre_commit_hook(target_dir, hook_src, dry_run=dry_run)
         if hook_res != "NO_GIT":
             print(f"[OK] {prefix}Git hook .git/hooks/pre-commit: {hook_res}")
+
+    # 7b. Actualización / instalación opt-in de guardrail GitHub Actions
+    ci_res = _update_github_ci_workflow(
+        target_dir, templates_root, ci=ci, force=False, dry_run=dry_run
+    )
+    if ci_res in ("CREATED", "UPDATED"):
+        print(f"[OK] {prefix}Workflow CI .github/workflows/backend-spec-check.yml: {ci_res}")
+    elif ci_res == "SKIPPED_CUSTOM":
+        print(
+            f"[INFO] {prefix}.github/workflows/backend-spec-check.yml personalizado detectado "
+            "(conservado sin sobrescribir)"
+        )
 
     # 8. Sincronizar y validar si no es dry-run
     if not dry_run:

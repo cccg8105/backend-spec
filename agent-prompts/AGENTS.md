@@ -101,3 +101,9 @@ Ante alertas de vulnerabilidades detectadas por GitHub Dependabot o solicitudes 
    - **Sin parche disponible o falso positivo en tooling de desarrollo:** Presenta la evidencia al usuario y consulta si desea aplicar un *workaround* o descartar la alerta en GitHub con motivo explícito.
 4. **Trazabilidad Gatekeeper (`REQ-SEC-XXX`) y Ejecución:** Registra `backend-spec req:new "Remediacion Dependabot: <paquete/GHSA>" --domain sec --impact PATCH` declarando manifiestos y lockfiles en `Fronteras y Artefactos`. Aplica la actualización mínima segura a `first_patched_version` y corre `backend-spec update --refresh-stack` si cambia una versión documentada en `docs/technical/tech-stack.md`.
 5. **Verificación Doble y Cierre:** Verifica el auditor local del ecosistema sin vulnerabilidades tratadas, ejecuta la suite completa de pruebas del servicio, valida con `backend-spec check --security` y archiva el requerimiento con `backend-spec resolve REQ-SEC-XXX --bump`.
+
+---
+
+## CI/CD, VARIABLES POR AMBIENTE Y RELEASES (`backend-deploy`)
+
+Para tareas de CI/CD, Dockerfiles, variables de entorno por ambiente (`staging` / `production`) o cortes de release, activa la skill bajo demanda `backend-deploy`: sigue el flujo `PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`, mantén sincronizados `docs/technical/deployment-strategy.md`, `.env.example` y `vars.*`/`secrets.*`, y audita ambientes vía `gh variable list` / `gh secret list` antes de desplegar.

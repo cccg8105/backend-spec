@@ -46,4 +46,7 @@ Este proyecto opera bajo **`backend-spec` v1.0**. El agente gobierna el desarrol
 ### 5. Seguridad y Dependabot (`gh` CLI)
 - Ante alertas de vulnerabilidades en paquetes, verifica `gh auth status`, diagnostica con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"` y el auditor local del ecosistema (`pip-audit`, `npm/pnpm audit`, `cargo audit`, `govulncheck`, `dotnet list package --vulnerable`).
 - Tramita parches compatibles o actualizaciones de lockfile por **Fast-Track (`PATCH`)** bajo `REQ-SEC-*` y valida con `backend-spec check --security`; si exige un upgrade `MAJOR` con cambios en código fuente o contratos, escala a planificación (`/plan`).
+
+### 6. CI/CD, Variables por Ambiente y Releases (`backend-deploy`)
+- Para configurar pipelines (`.github/workflows/`), `Dockerfile`, variables de entorno por ambiente o preparar un tag de release, activa la skill `.gemini/skills/backend-deploy/SKILL.md` (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`, `.env.example` sin secretos y auditoría previa con `gh variable/secret list`).
 <!-- BACKEND-SPEC:END -->

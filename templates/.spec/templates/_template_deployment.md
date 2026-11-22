@@ -13,14 +13,17 @@ flowchart LR
     B --> C["Unit & Integration Tests"]
     C --> D["Security Scan & SAST"]
     D --> E["Build Docker Image Multi-Stage"]
-    E --> F{"Branch?"}
-    F -->|develop| G["Deploy to Staging"]
-    G --> H["Smoke Tests E2E"]
-    F -->|main / tag| I["Deploy Production Rolling / Canary"]
-    I --> J{"Métricas Saludables?"}
-    J -- Sí --> K["Promover a 100%"]
-    J -- No --> L["Rollback Automático"]
+    E --> F{"Evento?"}
+    F -->|"PR"| G["Check Only (sin deploy)"]
+    F -->|"main"| H["Deploy to Staging (GitHub Env: staging)"]
+    H --> I["Smoke Tests E2E"]
+    F -->|"tag vX.Y.Z"| J["Deploy Production Rolling / Canary (GitHub Env: production)"]
+    J --> K{"Métricas Saludables?"}
+    K -- Sí --> L["Promover a 100%"]
+    K -- No --> M["Rollback Automático"]
 ```
+
+> **Convención de Ramas y Excepciones:** Flujo estándar `PR -> CI`, `main -> Staging` (integración continua con `backend-spec resolve <REQ-ID>`) y `tag vX.Y.Z -> Producción` (`backend-spec resolve <REQ-ID> --bump` + tag anotado). En *Brownfield* con GitFlow previo adapta el diagrama al pipeline vigente; en monorepos agrega prefijos de servicio en tags (`api-vX.Y.Z`) y filtros `paths:`.
 
 ---
 
@@ -29,13 +32,15 @@ flowchart LR
 
 ---
 
-## 3. Variables de Entorno y Configuración
+## 3. Variables de Entorno y Configuración por Ambiente
 
-| Variable | Descripción | Ejemplo / Formato | Secreto? |
-| :--- | :--- | :--- | :--- |
-| `APP_ENV` | Entorno de ejecución | `production` / `staging` | No |
-| `PORT` | Puerto de escucha HTTP | `8080` | No |
-| `DATABASE_URL` | Cadena de conexión a BD | `postgresql://user:pass@host:5432/db` | Sí (Vault) |
+| Variable | Descripción | Tipo CI/CD | Ambientes | Origen |
+| :--- | :--- | :--- | :--- | :--- |
+| `APP_ENV` | Entorno de ejecución (`development` / `staging` / `production`) | `var` (`vars.APP_ENV`) | `local`, `staging`, `production` | GitHub Env (`staging` / `production`) |
+| `PORT` | Puerto de escucha HTTP (`8080`) | `var` (`vars.PORT`) | `local`, `staging`, `production` | GitHub Env (`staging` / `production`) |
+| `DATABASE_URL` | Cadena de conexión a BD (`postgresql://user:pass@host:5432/db`) | `secret` (`secrets.DATABASE_URL`) | `local`, `staging`, `production` | GitHub Env Secret / Vault |
+
+> **Contrato `.env.example` y Pre-vuelo:** Declara toda nueva variable en esta tabla, en `.env.example` (sin secretos reales) y en `.github/workflows/*.yml`. Prohibido subir `.env.staging` o `.env.production` con secretos al repositorio. Verifica variables/secretos remotos antes del release con `gh variable list --env <env>` y `gh secret list --env <env>`.
 
 ---
 

@@ -9,16 +9,20 @@ rollout_type: rolling
 
 ```mermaid
 flowchart LR
-    A["Git Push / PR"] --> B["backend-spec check"]
-    B --> C["Lint & Automated Tests"]
+    A["Git Push / PR"] --> B["backend-spec check & Lint"]
+    B --> C["Unit & Integration Tests + SAST"]
     C --> D["Build Artifact / Container"]
-    D --> E{"Branch?"}
-    E -->|develop| F["Deploy Staging"]
-    E -->|main / tag| G["Deploy Production Rolling"]
-    G --> H{"Health Probes OK?"}
-    H -- Sí --> I["Release Confirmado"]
-    H -- No --> J["Rollback Automático"]
+    D --> E{"Evento?"}
+    E -->|"PR"| F["Check Only (sin deploy)"]
+    E -->|"main"| G["Deploy Staging (GitHub Env: staging)"]
+    G --> H["Smoke Tests E2E"]
+    E -->|"tag vX.Y.Z"| I["Deploy Production Rolling (GitHub Env: production)"]
+    I --> J{"Health Probes OK?"}
+    J -- Sí --> K["Release Confirmado"]
+    J -- No --> L["Rollback Automático"]
 ```
+
+> **Convención de Ramas y Promoción:** Por defecto el proyecto sigue `PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`. En repositorios *Brownfield* con GitFlow previo respeta el pipeline existente hasta acordar migración; en monorepos utiliza filtros `paths:` y tags prefijados (`api-vX.Y.Z`).
 
 ---
 
@@ -27,14 +31,15 @@ flowchart LR
 
 ---
 
-## 3. Variables de Entorno Requeridas
+## 3. Variables de Entorno y Ambientes
 
-| Variable | Descripción | Ejemplo / Formato | Secreto? |
-| :--- | :--- | :--- | :--- |
-| `APP_ENV` | Entorno operativo | `development` / `production` | No |
-| `PORT` | Puerto de escucha | `8080` | No |
+| Variable | Descripción | Tipo CI/CD | Ambientes | Origen |
+| :--- | :--- | :--- | :--- | :--- |
+| `APP_ENV` | Entorno operativo (`development` / `staging` / `production`) | `var` (`vars.APP_ENV`) | `local`, `staging`, `production` | GitHub Env (`staging` / `production`) |
+| `PORT` | Puerto de escucha HTTP | `var` (`vars.PORT`) | `local`, `staging`, `production` | GitHub Env (`staging` / `production`) |
+| `DATABASE_URL` | Cadena de conexión a base de datos | `secret` (`secrets.DATABASE_URL`) | `local`, `staging`, `production` | GitHub Env Secret / Vault |
 
-> ⚠️ Ningún archivo `.env` con secretos reales debe versionarse en Git.
+> **Contrato de Variables y Auditoría:** Mantén `.env.example` en la raíz con todas las claves requeridas sin valores reales. Prohibido versionar archivos `.env.staging` o `.env.production` con credenciales en Git. Antes de desplegar, audita la configuración de ambientes con `gh variable list --env <env>` y `gh secret list --env <env>`.
 
 ---
 

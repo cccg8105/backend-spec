@@ -206,16 +206,18 @@ class TestBrownfieldAndGrill(unittest.TestCase):
         """Verifica que spec-grill se instale en Claude, Cursor y Windsurf pero NO en Antigravity (que conserva /grill-me nativo)."""
         run_init(self.test_dir, harness="all")
 
-        # Antigravity: backend-spec y backend-spec-bootstrap, pero NO spec-grill
+        # Antigravity: backend-spec, backend-spec-bootstrap y backend-deploy, pero NO spec-grill
         gemini_skills = self.test_dir / ".gemini" / "skills"
         self.assertTrue((gemini_skills / "backend-spec" / "SKILL.md").exists())
         self.assertTrue((gemini_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((gemini_skills / "backend-deploy" / "SKILL.md").exists())
         self.assertFalse((gemini_skills / "spec-grill").exists())
 
-        # Claude: skills (backend-spec, backend-spec-bootstrap, spec-grill con AskUserQuestion) + commands
+        # Claude: skills (backend-spec, backend-spec-bootstrap, backend-deploy, spec-grill con AskUserQuestion) + commands
         claude_skills = self.test_dir / ".claude" / "skills"
         self.assertTrue((claude_skills / "spec-grill" / "SKILL.md").exists())
         self.assertTrue((claude_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((claude_skills / "backend-deploy" / "SKILL.md").exists())
         self.assertTrue((self.test_dir / ".claude" / "commands" / "spec-grill.md").exists())
         claude_grill_skill = (claude_skills / "spec-grill" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("AskUserQuestion", claude_grill_skill)
@@ -224,6 +226,7 @@ class TestBrownfieldAndGrill(unittest.TestCase):
         cursor_skills = self.test_dir / ".cursor" / "skills"
         self.assertTrue((cursor_skills / "spec-grill" / "SKILL.md").exists())
         self.assertTrue((cursor_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((cursor_skills / "backend-deploy" / "SKILL.md").exists())
         self.assertTrue((self.test_dir / ".cursor" / "commands" / "spec-grill.md").exists())
         cursor_grill_skill = (cursor_skills / "spec-grill" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("AskQuestion", cursor_grill_skill)
@@ -232,6 +235,7 @@ class TestBrownfieldAndGrill(unittest.TestCase):
         windsurf_skills = self.test_dir / ".windsurf" / "skills"
         self.assertTrue((windsurf_skills / "spec-grill" / "SKILL.md").exists())
         self.assertTrue((windsurf_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((windsurf_skills / "backend-deploy" / "SKILL.md").exists())
         self.assertTrue((self.test_dir / ".windsurf" / "workflows" / "spec-grill.md").exists())
         windsurf_grill_skill = (windsurf_skills / "spec-grill" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("Pausa Estructurada en Chat", windsurf_grill_skill)

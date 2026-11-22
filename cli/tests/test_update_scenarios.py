@@ -256,6 +256,44 @@ class TestUpdateScenarios(unittest.TestCase):
         self.assertIn('current_milestone: "v0.3.0"', cfg_after)
         self.assertTrue(run_check(empty_proj))
 
+    def test_scenario_8_ci_github_opt_in_and_preservation(self):
+        """Escenario 8: --ci none por defecto, --ci github opt-in, dry-run y preservacion de custom."""
+        # 1. init sin --ci no crea .github/workflows
+        proj_default = self.test_dir / "proj-default"
+        proj_default.mkdir()
+        run_init(proj_default, harness="antigravity")
+        self.assertFalse((proj_default / ".github").exists())
+
+        # 2. init --ci github instala workflow gestionado pineado a @v{__version__}
+        proj_ci = self.test_dir / "proj-ci"
+        proj_ci.mkdir()
+        run_init(proj_ci, harness="antigravity", ci="github")
+        wf_path = proj_ci / ".github" / "workflows" / "backend-spec-check.yml"
+        self.assertTrue(wf_path.exists())
+        wf_txt = wf_path.read_text(encoding="utf-8")
+        self.assertIn("# BACKEND-SPEC-CI-MANAGED", wf_txt)
+        self.assertIn(f"@v{__version__}", wf_txt)
+
+        # 3. update --ci github --dry-run en proj_default no crea archivo en disco
+        self.assertTrue(run_update(proj_default, dry_run=True, ci="github"))
+        self.assertFalse((proj_default / ".github" / "workflows" / "backend-spec-check.yml").exists())
+
+        # 4. update --ci github respeta otro workflow existente (ci.yml)
+        user_ci = proj_default / ".github" / "workflows" / "ci.yml"
+        user_ci.parent.mkdir(parents=True, exist_ok=True)
+        user_ci.write_text("name: Custom App CI\n", encoding="utf-8")
+
+        self.assertTrue(run_update(proj_default, dry_run=False, ci="github"))
+        managed_wf = proj_default / ".github" / "workflows" / "backend-spec-check.yml"
+        self.assertTrue(managed_wf.exists())
+        self.assertEqual(user_ci.read_text(encoding="utf-8"), "name: Custom App CI\n")
+
+        # 5. Si el usuario retira el marcador gestionado, update preserva el archivo personalizado
+        custom_body = "name: My Customized Spec Check\n"
+        managed_wf.write_text(custom_body, encoding="utf-8")
+        self.assertTrue(run_update(proj_default, dry_run=False, ci="github"))
+        self.assertEqual(managed_wf.read_text(encoding="utf-8"), custom_body)
+
 
 if __name__ == "__main__":
     unittest.main()

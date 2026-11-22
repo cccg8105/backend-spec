@@ -38,11 +38,13 @@ Con el manifiesto ya presente en disco (`package.json`, `pyproject.toml`, `pom.x
 
 ```bash
 backend-spec init --dir . --harness all --versioning semver
+# Opcional: añadir guardrail CI en GitHub Actions (.github/workflows/backend-spec-check.yml)
+# backend-spec init --dir . --harness all --versioning semver --ci github
 # Equivalente usando el alias corto:
-# spec init --dir . --harness all --versioning semver
+# spec init --dir . --harness all --versioning semver --ci github
 ```
 
-El CLI creará `.spec/`, `docs/`, las reglas y skills de los harnesses seleccionados (`antigravity`, `claude`, `cursor`, `windsurf`) y el hook `.git/hooks/pre-commit`, pre-configurando `version_file` y `docs/technical/tech-stack.md` con tu ecosistema.
+El CLI creará `.spec/`, `docs/`, las reglas y skills (`backend-spec`, `backend-spec-bootstrap`, `backend-deploy` y `spec-grill` según harness) y el hook `.git/hooks/pre-commit`, pre-configurando `version_file` y `docs/technical/tech-stack.md` con tu ecosistema. Si pasaste `--ci github`, también instalará el guardrail `.github/workflows/backend-spec-check.yml`.
 
 > **Detección inteligente de Scaffold (`v1.2.0+`):** Cuando existe un manifiesto con boilerplate mínimo (`<= 2` archivos fuente reales, `0` subdirectorios de dominio como `modules/`, `controllers/`, `services/`, `repositories/` y `0` suites propias de prueba), `spec init` clasifica automáticamente el directorio como `scaffold` y te orienta hacia la Ceremonia de Fundación en lugar de enviarte a `spec bootstrap`. Si añadiste algunos archivos de arranque extra y deseas forzar el flujo nuevo, usa `--mode greenfield`.
 
@@ -53,6 +55,7 @@ Antes de implementar endpoints o entidades de dominio, acuerda la base arquitect
 1. **Stack tecnológico y políticas transversales (`docs/technical/tech-stack.md`):** Documenta runtime, framework HTTP/RPC, ORM/cliente SQL, librería de validación, manejo de errores RFC 7807 y formato de logs JSON.
 2. **Modelo de datos inicial (`docs/technical/database-model.md`):** Define el diagrama `erDiagram`, convenciones de claves primarias, trazabilidad (`created_at`, `updated_at`), índices y estrategia de migraciones.
 3. **Contratos API y diseño modular (`docs/technical/api-contracts.md` y `docs/technical/component-design.md`):** Fija versionamiento de rutas, autenticación/RBAC, cabeceras de idempotencia (`Idempotency-Key`), timeouts y estructura de capas (*Clean* / Hexagonal / Modular).
+4. **Estrategia CI/CD y contrato de variables (`docs/technical/deployment-strategy.md` + `.env.example`):** Activa la skill `backend-deploy` para alinear el flujo `PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`, declarar variables/secretos por ambiente sin credenciales reales en Git y generar los workflows `ci.yml`/`cd.yml` a medida de tu infraestructura.
 4. **Primer requerimiento fundacional (`REQ-CORE-001`):**
    - Si defines un caso de uso inicial, créalo en `docs/functional/use-cases/UC-CORE-001-base-domain.md` usando `.spec/templates/_template_use_case.md`.
    - Registra el requerimiento en `docs/backlog/pending.md`:
