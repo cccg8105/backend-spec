@@ -37,6 +37,12 @@ gh api "repos/{owner}/{repo}/dependabot/alerts?state=open&per_page=1"
 # Instalación global recomendada desde GitHub con uv:
 uv tool install git+https://github.com/cccg8105/backend-spec.git
 
+# Instalación reproducible fijada a un tag de release (recomendada para equipos/CI):
+uv tool install git+https://github.com/cccg8105/backend-spec.git@v1.2.0
+
+# Instalación directa desde el wheel publicado en GitHub Releases (sin clonar el repo):
+uv tool install https://github.com/cccg8105/backend-spec/releases/download/v1.2.0/backend_spec-1.2.0-py3-none-any.whl
+
 # Alternativa con pipx o ejecución puntual sin instalar:
 pipx install git+https://github.com/cccg8105/backend-spec.git
 uvx --from git+https://github.com/cccg8105/backend-spec.git backend-spec --version

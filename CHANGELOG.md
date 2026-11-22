@@ -106,8 +106,8 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 
 ---
 
-[Unreleased]: https://github.com/cesarcardenas/backend-spec/compare/v1.2.0...HEAD
-[1.2.0]: https://github.com/cesarcardenas/backend-spec/compare/v1.1.0...v1.2.0
-[1.1.0]: https://github.com/cesarcardenas/backend-spec/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/cesarcardenas/backend-spec/compare/v0.1.0...v1.0.0
-[0.1.0]: https://github.com/cesarcardenas/backend-spec/releases/tag/v0.1.0
+[Unreleased]: https://github.com/cccg8105/backend-spec/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cccg8105/backend-spec/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/cccg8105/backend-spec/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/cccg8105/backend-spec/compare/v0.1.0...v1.0.0
+[0.1.0]: https://github.com/cccg8105/backend-spec/releases/tag/v0.1.0
