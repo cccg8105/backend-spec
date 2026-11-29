@@ -28,6 +28,7 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 - Actualizados `agent-prompts/commands/02c_plan_deployment.md`, `guides/01-new-projects-greenfield.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md` con el flujo `backend-deploy` y `--ci github`.
 
 ### Fixed
+- Actualización de `zod` a `^4.6.6` y `vitest` a `^4.1.11` en `examples/sample-payment-api/package.json` cerrando las 3 alertas abiertas de Dependabot (`GHSA-5xrq-8626-4rwp`, `GHSA-82fw-gwwq-j7x9`, `GHSA-mrhx-c7xc-m3w5`).
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para resolver el fallo en runners `ubuntu-latest` (Ubuntu 26.04 sin binarios de Python 3.9 EOL) y el uso de `tomllib` (Python 3.11+) en la suite de pruebas de empaquetado.
 
 ### Planned
