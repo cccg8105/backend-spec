@@ -87,6 +87,7 @@ Si una solicitud de cambio toca un dominio que figura en `docs/functional/index.
    graphify update
    ```
    *(O invocando la skill del agente `/graphify . --update`)*. Respeta siempre `.graphifyignore`.
+3. **Checklist `Pre-Resolve` (Documentación Técnica):** Antes de ejecutar `backend-spec resolve`, revisa las `Referencias Técnicas` del `REQ-*` y actualiza los documentos impactados en `docs/technical/` (manteniendo `## Historial de Revisiones` <= 3 filas), o confirma explícitamente `Sin impacto técnico`.
 
 ---
 
@@ -101,7 +102,7 @@ Ante alertas de vulnerabilidades detectadas por GitHub Dependabot o solicitudes 
    - **Upgrade `MAJOR` con *breaking changes* en `src/`/`app/`/`internal/` o cambios en contratos/`tech-stack.md`:** Detén el auto-fix directo, analiza impacto (`graphify` si aplica) y escala a **Carril Completo (`MINOR`/`MAJOR`)** presentando `/plan` (`/spec-plan`) para aprobación humana antes de tocar código fuente.
    - **Sin parche disponible o falso positivo en tooling de desarrollo:** Presenta la evidencia al usuario y consulta si desea aplicar un *workaround* o descartar la alerta en GitHub con motivo explícito.
 4. **Trazabilidad Gatekeeper (`REQ-SEC-XXX`) y Ejecución:** Registra `backend-spec req:new "Remediacion Dependabot: <paquete/GHSA>" --domain sec --impact PATCH` declarando manifiestos y lockfiles en `Fronteras y Artefactos`. Aplica la actualización mínima segura a `first_patched_version` y corre `backend-spec update --refresh-stack` si cambia una versión documentada en `docs/technical/tech-stack.md`.
-5. **Verificación Doble y Cierre:** Verifica el auditor local del ecosistema sin vulnerabilidades tratadas, ejecuta la suite completa de pruebas del servicio, valida con `backend-spec check --security` y archiva el requerimiento con `backend-spec resolve REQ-SEC-XXX --bump`.
+5. **Verificación Doble y Cierre:** Verifica el auditor local del ecosistema sin vulnerabilidades tratadas, ejecuta la suite completa de pruebas del servicio, valida con `backend-spec check --security`, ejecuta el **Checklist Pre-Resolve** (revisar la `Referencia Técnica` del `REQ-*` antes de `backend-spec resolve` y actualizar los documentos impactados: `api-contracts.md`, `database-model.md`, `component-design.md`, `tech-stack.md`, `deployment-strategy.md`, manteniendo `## Historial de Revisiones` <= 3 filas, o confirmar `Sin impacto tecnico`) y archiva el requerimiento con `backend-spec resolve REQ-SEC-XXX --bump`.
 
 ---
 

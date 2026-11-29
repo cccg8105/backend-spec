@@ -39,7 +39,7 @@ Aplica para nuevas capacidades de negocio, nuevos endpoints, cambios en tablas/m
    backend-spec req:new "Procesar cobro idempotente" --domain billing --impact MINOR --uc docs/functional/use-cases/UC-BILL-001-process-charge.md
    ```
    El agente escribe los esqueletos de prueba *Spec-First* y presenta el plan (`/spec-plan` en Claude/Cursor/Windsurf o `/plan` en Antigravity). **No implementa código productivo hasta recibir tu aprobación explícita.**
-6. **Cierre, Integración (`Staging`) y Release (`Producción`):** Tras implementar dentro de las fronteras declaradas, pasar la suite de pruebas y auditar con `/code-review`:
+6. **Cierre (`Pre-Resolve`), Integración (`Staging`) y Release (`Producción`):** Tras implementar dentro de las fronteras declaradas, pasar la suite de pruebas y auditar con `/code-review`, revisa la `Referencia Técnica` del `REQ-*` antes de `backend-spec resolve` y actualiza los documentos impactados (`api-contracts.md`, `database-model.md`, `component-design.md`, `tech-stack.md`, `deployment-strategy.md`, manteniendo `## Historial de Revisiones` <= 3 filas) o confirma `Sin impacto tecnico`:
    ```bash
    backend-spec sync
    backend-spec check

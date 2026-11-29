@@ -32,6 +32,7 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para resolver el fallo en runners `ubuntu-latest` (Ubuntu 26.04 sin binarios de Python 3.9 EOL) y el uso de `tomllib` (Python 3.11+) en la suite de pruebas de empaquetado.
 
 ### Planned
+- Compuerta obligatoria `Pre-Resolve` de revisión y actualización de documentación técnica (`api-contracts.md`, `database-model.md`, `component-design.md`, `tech-stack.md`, `deployment-strategy.md`) por iteración en `04_execute_requirement.md`, `AGENTS.md`, `backend-spec/SKILL.md`, `guides/03-daily-workflow-two-speeds.md` y recordatorio de `Referencia Técnica` en `resolve_cmd.py`.
 - Soporte para exportación automática de contratos a colecciones Postman y OpenAPI 3.1.
 - Detección ampliada para arquitecturas Serverless (AWS Lambda, Cloudflare Workers).
 

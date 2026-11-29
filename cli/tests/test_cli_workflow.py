@@ -92,7 +92,15 @@ class TestCLIWorkflow(unittest.TestCase):
         self.assertEqual(req2, "REQ-AUTH-002")
 
         # 6. Resolver CON auto_bump hacia milestone v1.1.0 actualiza package.json a 1.1.0
-        self.assertTrue(run_resolve(self.test_dir, "REQ-AUTH-002", auto_bump=True))
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            resolved = run_resolve(self.test_dir, "REQ-AUTH-002", auto_bump=True)
+        self.assertTrue(resolved)
+        self.assertIn("Checklist Pre-Resolve", buf.getvalue())
+        self.assertIn("docs/technical/component-design.md", buf.getvalue())
         pkg_after_bump = json.loads((self.test_dir / "package.json").read_text(encoding="utf-8"))
         self.assertEqual(pkg_after_bump["version"], "1.1.0")
 

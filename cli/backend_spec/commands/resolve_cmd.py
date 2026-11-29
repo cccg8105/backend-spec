@@ -156,5 +156,17 @@ def run_resolve(
         except Exception as exc:
             print(f"[WARN] Aviso al invocar 'graphify update': {exc}")
 
+    tech_ref_match = re.search(
+        r"-\s*\*\*Referencias?\s+T[eé]cnicas?:\*\*\s*([^\r\n]+)",
+        req_block,
+        re.IGNORECASE,
+    )
+    if tech_ref_match:
+        raw_tech_refs = tech_ref_match.group(1).strip()
+        if raw_tech_refs and not re.match(r"^`?N/A\b", raw_tech_refs, re.IGNORECASE):
+            print(
+                f"[INFO] Checklist Pre-Resolve (Referencias Tecnicas a confirmar/actualizar): {raw_tech_refs}"
+            )
+
     print(f"\n[OK] {req_id} resuelto y auditado correctamente.\n")
     return True
