@@ -82,6 +82,19 @@ def _read_detected_domains(project_root: Path) -> List[str]:
     return sorted(domains)
 
 
+def _semver_sort_key(version_str: str) -> Tuple[int, Tuple[int, ...], int, str]:
+    clean = (version_str or "").strip().lstrip("vV")
+    match = re.match(r"^(\d+(?:\.\d+)*)(.*)$", clean)
+    if not match:
+        return (1, (999999, 999999, 999999), 1, clean)
+    nums = tuple(int(part) for part in match.group(1).split("."))
+    while len(nums) < 3:
+        nums = nums + (0,)
+    suffix = match.group(2).strip()
+    is_release = 1 if not suffix else 0
+    return (0, nums, is_release, suffix)
+
+
 def run_sync_index(project_root: Path) -> Tuple[int, int]:
     """
     Sincroniza en disco docs/backlog/index.md y docs/functional/index.md.
@@ -104,13 +117,15 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
 
     if pending_file.exists() and backlog_index.exists():
         pending_content = pending_file.read_text(encoding="utf-8")
+        stripped_pending = re.sub(r"```.*?```", "", pending_content, flags=re.DOTALL)
         req_blocks = re.findall(
-            r"(###\s*\[REQ-[A-Z0-9]+-[0-9]+\].*?)(?=###\s*\[REQ-|\Z)",
-            pending_content,
+            r"(###\s*\[REQ-[A-Z0-9]+-[0-9]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+            stripped_pending,
             re.DOTALL,
         )
 
-        rows: List[str] = []
+        prio_order = {"P1": 1, "P2": 2, "P3": 3}
+        entries = []
         for raw_block in req_blocks:
             req_data = extract_requirement_data(raw_block)
             req_id = req_data["id"]
@@ -124,19 +139,26 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
             else:
                 status = "Pendiente"
 
+            target_ver = (req_data.get("target_version") or "").strip() or "N/A"
+            priority = req_data["priority"] or "P2"
             func_ref = req_data["references"]["functional"] or "N/A"
             tech_refs = ", ".join(f"`{t}`" for t in req_data["references"]["technical"]) or "N/A"
             func_disp = f"`{func_ref}`" if not func_ref.startswith("`") else func_ref
-            rows.append(
-                f"| `{req_id}` | {req_data['title']} | `{req_data['impact_type'] or 'MINOR'}` | "
-                f"`{req_data['priority'] or 'P2'}` | {status} | {func_disp} | {tech_refs} |"
+            row = (
+                f"| `{req_id}` | {req_data['title']} | `{target_ver}` | `{req_data['impact_type'] or 'MINOR'}` | "
+                f"`{priority}` | {status} | {func_disp} | {tech_refs} |"
             )
+            sort_key = (_semver_sort_key(target_ver), prio_order.get(priority, 99), req_id)
+            entries.append((sort_key, row))
+
+        entries.sort(key=lambda item: item[0])
+        rows: List[str] = [row for _, row in entries]
 
         synced_reqs = len(rows)
         if rows:
             table_md = (
-                "| ID Requerimiento | Título | Impacto | Prioridad | Estado | Ref. Funcional | Ref. Técnica |\n"
-                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| ID Requerimiento | Título | Version | Impacto | Prioridad | Estado | Ref. Funcional | Ref. Técnica |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
                 + "\n".join(rows)
             )
         else:

@@ -29,7 +29,7 @@ def run_resolve(
 
     pending_content = pending_file.read_text(encoding="utf-8")
 
-    pattern = rf"(###\s*\[{re.escape(req_id)}\].*?)(?=###\s*\[REQ-|\Z)"
+    pattern = rf"(###\s*\[{re.escape(req_id)}\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)"
     match = re.search(pattern, pending_content, re.DOTALL)
 
     if not match:

@@ -162,6 +162,11 @@ def main():
         action="store_true",
         help="Consulta alertas abiertas de Dependabot en GitHub mediante GitHub CLI (gh)",
     )
+    check_parser.add_argument(
+        "--strict-backlog",
+        action="store_true",
+        help="Falla con error si existen casos de uso UC-*.md sin requerimiento REQ-* vinculado",
+    )
     check_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
     # Command: sync
@@ -236,6 +241,7 @@ def main():
             project_root=project_dir,
             check_staged=args.staged,
             check_security=args.security,
+            strict_backlog=args.strict_backlog,
         )
         sys.exit(0 if success else 1)
     elif args.command == "sync":

@@ -56,18 +56,19 @@ Antes de implementar endpoints o entidades de dominio, acuerda la base arquitect
 2. **Modelo de datos inicial (`docs/technical/database-model.md`):** Define el diagrama `erDiagram`, convenciones de claves primarias, trazabilidad (`created_at`, `updated_at`), índices y estrategia de migraciones.
 3. **Contratos API y diseño modular (`docs/technical/api-contracts.md` y `docs/technical/component-design.md`):** Fija versionamiento de rutas, autenticación/RBAC, cabeceras de idempotencia (`Idempotency-Key`), timeouts y estructura de capas (*Clean* / Hexagonal / Modular).
 4. **Estrategia CI/CD y contrato de variables (`docs/technical/deployment-strategy.md` + `.env.example`):** Activa la skill `backend-deploy` para alinear el flujo `PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`, declarar variables/secretos por ambiente sin credenciales reales en Git y generar los workflows `ci.yml`/`cd.yml` a medida de tu infraestructura.
-4. **Primer requerimiento fundacional (`REQ-CORE-001`):**
-   - Si defines un caso de uso inicial, créalo en `docs/functional/use-cases/UC-CORE-001-base-domain.md` usando `.spec/templates/_template_use_case.md`.
-   - Registra el requerimiento en `docs/backlog/pending.md`:
+4. **Primer requerimiento fundacional (`REQ-CORE-001`) y planificación por iteraciones:**
+   - Todo caso de uso `UC-*.md` creado en Greenfield debe quedar vinculado a su correspondiente `REQ-*` en `docs/backlog/pending.md` para evitar especificaciones huérfanas.
+   - Propón iteraciones por `Versión Objetivo` (`v0.2.0` para el MVP, `v0.3.0`+ para siguientes iteraciones) y crea cada requerimiento con `--version v0.X.0`:
      ```bash
-     spec req:new "Arquitectura Base y Dominio Inicial" --domain core --impact MINOR --uc docs/functional/use-cases/UC-CORE-001-base-domain.md
+     # Ejemplo iteracion MVP (v0.2.0):
+     spec req:new "Arquitectura Base y Dominio Inicial" --domain core --impact MINOR --version v0.2.0 --uc docs/functional/use-cases/UC-CORE-001-base-domain.md
      ```
 5. **Sincronización, implementación y verificación:**
    - Revisa el plan (`/spec-plan` en Claude/Cursor/Windsurf o `/plan` en Antigravity) e implementa el núcleo base con pruebas automatizadas.
-   - Ejecuta la sincronización y cierre inicial:
+   - Ejecuta la sincronización, validación estricta de backlog y cierre inicial:
      ```bash
      spec sync
-     spec check
+     spec check --strict-backlog
      spec resolve REQ-CORE-001 --bump
      ```
 
@@ -97,7 +98,7 @@ spec init --dir . --ecosystem python --mode greenfield --harness all --versionin
 ### Paso 2: Especificación *To-Be* antes de generar el código
 
 1. Trabaja con tu agente (`/spec-grill` o `/grill-me`) para modelar las entidades en `docs/technical/database-model.md`, los endpoints e invariantes de concurrencia en `docs/technical/api-contracts.md` y los casos de uso iniciales en `docs/functional/use-cases/UC-*.md`.
-2. Registra el primer requerimiento `REQ-CORE-001` delimitando en **Fronteras y Artefactos** los archivos del proyecto y pruebas iniciales a crear, y ejecuta `spec sync`.
+2. Vincula cada `UC-*.md` a su `REQ-*` en `docs/backlog/pending.md` organizando las iteraciones por `Versión Objetivo` (`v0.2.0` MVP, `v0.3.0`+ siguientes iteraciones) con `spec req:new ... --version v0.X.0`, delimitando en **Fronteras y Artefactos** los archivos del proyecto y pruebas iniciales a crear, y ejecuta `spec sync` y `spec check --strict-backlog`.
 
 ### Paso 3: Creación posterior del manifiesto y sincronización del stack
 
