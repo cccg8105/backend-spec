@@ -78,6 +78,48 @@ def _mark_audit_proposal_promoted(project_root: Path, audit_id: str, req_id: str
     return False
 
 
+def _insert_req_under_milestone(
+    pending_content: str, req_block: str, target_version: str
+) -> str:
+    """Inserta req_block bajo la sección ## Milestone <ver_header>, creándola si no existe."""
+    clean_ver = target_version.strip()
+    ver_header = clean_ver if clean_ver.startswith("v") else f"v{clean_ver}"
+    clean_block = req_block.strip()
+
+    header_re = re.compile(
+        rf"^##\s+Milestone\s+{re.escape(ver_header)}\b[^\r\n]*", re.MULTILINE
+    )
+    header_match = header_re.search(pending_content)
+
+    if not header_match:
+        base = pending_content.rstrip()
+        if base:
+            return f"{base}\n\n---\n\n## Milestone {ver_header}\n\n{clean_block}\n"
+        return f"## Milestone {ver_header}\n\n{clean_block}\n"
+
+    sec_start = header_match.end()
+    next_ms = re.search(
+        r"(?:\r?\n---\s*)*\r?\n##\s+Milestone\s+", pending_content[sec_start:]
+    )
+    sec_end = sec_start + next_ms.start() if next_ms else len(pending_content)
+
+    section_body = pending_content[sec_start:sec_end]
+    section_body = re.sub(
+        r"^\*\(Sin requerimientos pendientes[^\r\n]*\)\*\s*$",
+        "",
+        section_body,
+        flags=re.MULTILINE,
+    ).strip()
+
+    if section_body:
+        new_section = f"\n\n{section_body}\n\n{clean_block}\n"
+    else:
+        new_section = f"\n\n{clean_block}\n"
+
+    suffix = pending_content[sec_end:]
+    return pending_content[:sec_start] + new_section + suffix
+
+
 def run_new_req(
     project_root: Path,
     title: Optional[str] = None,
@@ -206,7 +248,9 @@ def run_new_req(
 - [ ] Pruebas unitarias (*Spec-First*) pasando al 100%.
 """
 
-    updated_content = pending_content.rstrip() + "\n" + req_block
+    updated_content = _insert_req_under_milestone(
+        pending_content, req_block, target_version
+    )
     pending_file.write_text(updated_content, encoding="utf-8")
 
     if from_audit:

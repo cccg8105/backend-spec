@@ -34,8 +34,9 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `
 4. **Historial Rolling Window:** Actualiza `## 📜 Historial de Revisiones` manteniendo **máximo 3 filas** por documento.
 
 ### Paso 3: Registro en Backlog y Sincronización
-1. Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` (o ejecuta `backend-spec req:new`) declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`).
-2. Ejecuta `backend-spec sync` y `backend-spec check` para asegurar que catálogos y esquemas JSON estén en verde.
+1. Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` (o ejecuta `backend-spec req:new ... --version v0.X.0`) declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`).
+   - **Regla Greenfield de Trazabilidad e Iteraciones:** Todo caso de uso `UC-*.md` creado debe quedar vinculado a su correspondiente `REQ-*` en `docs/backlog/pending.md` (no dejes casos de uso huérfanos sin requerimiento). Propón iteraciones claras por `Versión Objetivo` (`v0.2.0` para el MVP y `v0.3.0`+ para siguientes iteraciones) agrupando los `REQ-*` bajo `## Milestone v0.X.0` mediante `--version v0.X.0`.
+2. Ejecuta `backend-spec sync` y `backend-spec check --strict-backlog` (o `backend-spec check`) para asegurar que catálogos, esquemas JSON y cobertura `UC-* -> REQ-*` estén en verde.
 
 ### Paso 4: Puerta de Enlace (`/plan`)
 Presenta el plan de implementación acotado a las fronteras del `REQ-*` y **detén la ejecución hasta recibir aprobación explícita del usuario**.

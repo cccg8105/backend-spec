@@ -33,5 +33,5 @@ Esta skill activa el modo de entrevista técnica interactiva para destrabar regl
 Al resolver todas las ramas del árbol de decisión:
 1. Sintetiza los acuerdos en una lista concisa de decisiones tomadas.
 2. Invoca el siguiente paso correspondiente:
-   - En features nuevas: formalizar en `docs/functional/use-cases/`, `docs/technical/` y registrar el `REQ-*` en `pending.md`.
+   - En features nuevas (Greenfield): formalizar en `docs/functional/use-cases/UC-*.md`, `docs/technical/`, proponer iteraciones por `Versión Objetivo` (`v0.2.0` MVP, `v0.3.0`+ siguientes iteraciones) y vincular cada `UC-*.md` a su `REQ-*` en `docs/backlog/pending.md` mediante `spec req:new ... --version v0.X.0`, validando con `spec sync` y `spec check --strict-backlog`.
    - En brownfield: registrar el `UC-*.md` o la entrada en `audit-proposals.md`.

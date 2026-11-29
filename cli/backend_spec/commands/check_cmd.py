@@ -213,10 +213,35 @@ def audit_github_dependabot_alerts(
     return sec_errors, sec_warnings, sec_infos
 
 
+def _collect_backlog_uc_references(docs_dir: Path) -> Tuple[Set[str], Set[str]]:
+    """Recolecta rutas posix e IDs UC-* declarados en pending.md y changelog.md."""
+    covered_paths: Set[str] = set()
+    covered_ids: Set[str] = set()
+    backlog_files = [
+        docs_dir / "backlog" / "pending.md",
+        docs_dir / "backlog" / "changelog.md",
+    ]
+    for bf in backlog_files:
+        if not bf.exists():
+            continue
+        raw = bf.read_text(encoding="utf-8")
+        stripped = re.sub(r"```.*?```", "", raw, flags=re.DOTALL)
+        for match in re.finditer(r"-\s*\*\*Referencia Funcional:\*\*\s*(.+)", stripped):
+            raw_ref = match.group(1).strip()
+            clean_ref = raw_ref.strip("` ").replace("\\", "/").lstrip("./")
+            if not clean_ref or clean_ref.upper().startswith("N/A"):
+                continue
+            covered_paths.add(clean_ref)
+            for uc_id in re.findall(r"\b(UC-[A-Z0-9]+-[0-9]+)\b", clean_ref):
+                covered_ids.add(uc_id)
+    return covered_paths, covered_ids
+
+
 def run_check(
     project_root: Path,
     check_staged: bool = False,
     check_security: bool = False,
+    strict_backlog: bool = False,
 ) -> bool:
     project_root = Path(project_root).resolve()
     docs_dir = project_root / "docs"
@@ -271,6 +296,7 @@ def run_check(
                                     f"El caso de uso '{uc.name}' no está catalogado en el sub-índice de {domain_dir.name}"
                                 )
 
+        covered_uc_paths, covered_uc_ids = _collect_backlog_uc_references(docs_dir)
         for uc_path in uc_candidates:
             _check_markdown_links(uc_path, errors)
             uc_text = uc_path.read_text(encoding="utf-8")
@@ -282,6 +308,23 @@ def run_check(
             if uc_schema:
                 schema_errs = validate_against_schema(uc_data, uc_schema, path=uc_path.name)
                 errors.extend(schema_errs)
+
+            uc_status = str(uc_data.get("status") or "").strip()
+            if uc_status != "As-Is (Brownfield)":
+                rel_uc_posix = uc_path.relative_to(project_root).as_posix()
+                uc_id = str(uc_data.get("id") or "").strip()
+                is_covered = (rel_uc_posix in covered_uc_paths) or (
+                    bool(uc_id) and uc_id in covered_uc_ids
+                )
+                if not is_covered:
+                    msg = (
+                        f"Caso de uso '{rel_uc_posix}' ({uc_id or uc_path.stem}) no está "
+                        "vinculado a ningún REQ-* en docs/backlog/pending.md ni changelog.md"
+                    )
+                    if strict_backlog:
+                        errors.append(msg)
+                    else:
+                        warnings.append(msg)
 
     # 2. Verificar índices y existencia física de los 5 documentos técnicos
     tech_dir = docs_dir / "technical"
@@ -319,9 +362,13 @@ def run_check(
     if not pending_file.exists():
         errors.append("Falta el archivo obligatorio docs/backlog/pending.md")
     else:
-        content = pending_file.read_text(encoding="utf-8")
+        content = re.sub(
+            r"```.*?```", "", pending_file.read_text(encoding="utf-8"), flags=re.DOTALL
+        )
         raw_blocks = re.findall(
-            r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\Z)", content, re.DOTALL
+            r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+            content,
+            re.DOTALL,
         )
         print(f"[OK] Requerimientos activos analizados en backlog: {len(raw_blocks)}")
         has_active_reqs = len(raw_blocks) > 0

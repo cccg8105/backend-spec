@@ -16,7 +16,7 @@ Esta skill guía al agente como Arquitecto e Ingeniero Backend mediante el **Pro
 
 | Impacto | Cuándo Aplica | Flujo Operativo |
 | :--- | :--- | :--- |
-| **`MAJOR` / `MINOR`** | Nuevos endpoints/eventos, cambios de reglas de negocio o persistencia. | **Carril Completo:** {{HARNESS_INTERVIEW_TRIGGER}} → Caso de Uso (YAML Frontmatter + Mermaid + OCL heurístico) → `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) → Test *Spec-First* → `pending.md` → `backend-spec sync` & `check` → Gatekeeper `/plan`. |
+| **`MAJOR` / `MINOR`** | Nuevos endpoints/eventos, cambios de reglas de negocio o persistencia. | **Carril Completo:** {{HARNESS_INTERVIEW_TRIGGER}} → Caso de Uso (YAML Frontmatter + Mermaid + OCL heurístico) → `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) → Test *Spec-First* → `pending.md` (`spec req:new ... --version v0.X.0`, vinculando todo `UC-*.md` por iteración) → `backend-spec sync` & `check --strict-backlog` → Gatekeeper `/plan`. |
 | **`PATCH` (Fast-Track)** | Bugfixes, condiciones de carrera, refactors internos o parches Dependabot compatibles en manifiesto/lockfile sin alterar contratos ni BD. | **Micro-Spec:** Sin caso de uso ni Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra `REQ-* (PATCH)` (`REQ-SEC-*` si es seguridad) en `pending.md` → `backend-spec sync` → Diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión → Confirmación breve → Fix. |
 
 ---
