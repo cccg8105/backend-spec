@@ -219,6 +219,7 @@ class TestBacklogTraceability(unittest.TestCase):
             impact="MINOR",
             target_version="v0.2.0",
             uc_ref=uc_orphan,
+            with_change_spec=True,
         )
         self.assertEqual(req_id, "REQ-CORE-001")
         self.assertTrue(run_check(self.test_dir, strict_backlog=True))

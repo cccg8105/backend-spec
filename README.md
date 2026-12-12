@@ -4,11 +4,50 @@
 
 `backend-spec` estructura la colaboración entre desarrolladores y agentes de IA en servicios backend (**Node.js/TS, Python, Java, Kotlin, Rust, Go y .NET**) para erradicar el *"vibe coding"* mediante cinco pilares:
 
-1. **Fuente Única de Verdad (`docs/`):** Separa los moldes del agente (`.spec/templates/`) de la arquitectura viva (`functional/`, `technical/`, `backlog/`).
+1. **Modelo de 3 Capas (`docs/`):** Separa los moldes del agente (`.spec/templates/`) de los **Documentos Vivos** (`functional/`, `technical/`), el **Backlog** (`pending.md`, `index.md`, `changelog.md`) y el **Detalle de Cambio** táctico (`docs/backlog/changes/REQ-*.md` vía `--with-change-spec`), aplicando la regla **"Enriquecer antes de crear"** con ventana deslizante (*Rolling Window* `<= 3` filas).
 2. **Inmutabilidad SemVer e Integración con Manifiestos:** Sincroniza versiones en `package.json`, `pyproject.toml`, `pom.xml`, `build.gradle*`, `Cargo.toml`, `*.csproj` o `VERSION` (Go) con protección anti-downgrade.
-3. **Validación Determinista Draft-07, OCL y Seguridad:** Verifica enlaces físicos, diagramas Mermaid, invariantes OCL heurísticos, Rolling Window (`<= 3` filas), alertas de Dependabot vía GitHub CLI (`gh` / `backend-spec check --security`) y bloquea *commits fantasma* con `pre-commit`.
-4. **Flujo de Dos Velocidades:** Máximo rigor en `MAJOR`/`MINOR` (`UC-*`, contratos de idempotencia/concurrencia/RBAC y pruebas *Spec-First*) y carril ágil *Fast-Track* en `PATCH`.
+3. **Validación Determinista Draft-07, OCL y Seguridad:** Verifica enlaces físicos, Detalle de Cambio en `MAJOR`/`MINOR`, diagramas Mermaid, invariantes OCL heurísticos, Rolling Window (`<= 3` filas), alertas de Dependabot vía GitHub CLI (`gh` / `backend-spec check --security`) y bloquea *commits fantasma* con `pre-commit`.
+4. **Flujo de Dos Velocidades:** Máximo rigor en `MAJOR`/`MINOR` (`UC-*`, `Detalle de Cambio`, contratos de idempotencia/concurrencia/RBAC y pruebas *Spec-First*), carril ágil *Fast-Track* en `PATCH` (permitiendo `--uc` para enriquecer un `UC-*` existente si descubre casos borde o `[EX-XX]`) y **Checklist Pre-Resolve** al cierre.
 5. **Onboarding Multi-Harness:** Soporte nativo para **Antigravity, Claude Code, Cursor y Windsurf** con descubrimiento progresivo *Brownfield* y bloques delimitados seguros para monorepos.
+
+---
+
+## Arquitectura de 3 Capas y Flujo de Dos Velocidades
+
+```mermaid
+flowchart LR
+    subgraph L1["Capa 1: Documentos Vivos"]
+        UC["docs/functional/ (UC-* + index.md)"]
+        TECH["docs/technical/ (API, BD, Componentes)"]
+    end
+    subgraph L2["Capa 2: Backlog"]
+        PEND["docs/backlog/pending.md (REQ-*)"]
+        CHLOG["docs/backlog/changelog.md"]
+    end
+    subgraph L3["Capa 3: Detalle de Cambio"]
+        CS["docs/backlog/changes/REQ-*.md (--with-change-spec)"]
+    end
+
+    UC -->|"Enriquecer antes de crear"| PEND
+    TECH --> PEND
+    PEND -->|"Obligatorio en MAJOR / MINOR"| CS
+    CS -->|"Checklist Pre-Resolve"| L1
+    PEND -->|"backend-spec resolve"| CHLOG
+```
+
+```mermaid
+flowchart TD
+    S["Solicitud de Cambio"] --> Q{"Cambia reglas, BD o API?"}
+    Q -->|"Si (MAJOR / MINOR)"| F1["Enriquecer o crear UC-* + docs/technical/"]
+    F1 --> F2["spec req:new --with-change-spec -> pending.md + changes/REQ-*.md"]
+    F2 --> F3["Gatekeeper /plan -> Implementacion Spec-First"]
+    Q -->|"No (PATCH / Fast-Track)"| P1["spec req:new --impact PATCH [--uc UC-*]"]
+    P1 --> P2["/diagnose + Regresion en rojo -> Fix minimo"]
+    F3 --> VAL["Tests + spec sync + spec check"]
+    P2 --> VAL
+    VAL --> PRE["Checklist Pre-Resolve: Actualizar Documentos Vivos (UC-* y Technical, <= 3 filas)"]
+    PRE --> RES["spec resolve REQ-XXX [--bump]"]
+```
 
 ---
 

@@ -13,8 +13,8 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `
 
 | Tipo de Cambio | Impacto | Carril Activado | Ceremonia Requerida |
 | :--- | :--- | :--- | :--- |
-| Nuevos endpoints, reglas de negocio, tablas, *breaking changes* o upgrade `MAJOR` de dependencias que altere código fuente | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/grill-me`) -> Caso de Uso con YAML Frontmatter + Mermaid + Heurística OCL -> `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) -> Test *Spec-First* -> `pending.md` -> Gatekeeper `/plan`. |
-| Corrección de bug, condición de carrera, optimización, refactor interno o parche de seguridad Dependabot compatible en manifiesto/lockfile sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`). Registra bloque compacto en `pending.md` (ej. dominio `sec`), ejecuta diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión en rojo, pide confirmación rápida y aplica el fix. |
+| Nuevos endpoints, reglas de negocio, tablas, *breaking changes* o upgrade `MAJOR` de dependencias que altere código fuente | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/grill-me`) -> Enriquecer o crear Caso de Uso con YAML Frontmatter + Mermaid + Heurística OCL -> `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) -> `pending.md` + Detalle de Cambio (`--with-change-spec` -> `docs/backlog/changes/REQ-*.md`) -> Test *Spec-First* -> Gatekeeper `/plan` -> `Checklist Pre-Resolve` (consolidar Documentos Vivos). |
+| Corrección de bug, condición de carrera, optimización, refactor interno o parche de seguridad Dependabot compatible en manifiesto/lockfile sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`), salvo que el fix descubra un caso borde o `[EX-XX]` (en cuyo caso pasa `--uc` para enriquecer el `UC-*` existente). Registra bloque compacto en `pending.md` (ej. dominio `sec`), ejecuta diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión en rojo, pide confirmación rápida, aplica el fix y confirma `Pre-Resolve`. |
 
 ---
 
@@ -25,18 +25,18 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `
 2. Si existen ambigüedades, formula preguntas concretas sobre validaciones de entrada, reglas invariantes (`[BR-*]`), garantías operativas (idempotencia, concurrencia, RBAC) e impacto en persistencia.
 
 ### Paso 2: Especificación Viva, YAML Frontmatter & OCL
-1. **Funcional:** Crea o actualiza el caso de uso en `docs/functional/use-cases/UC-[DOMINIO]-[NUM]-[slug].md` basándote en `.spec/templates/_template_use_case.md` (incluyendo *YAML Frontmatter*, diagrama Mermaid, tablas Inputs/Outputs y reglas `[BR-XX]`).
+1. **Funcional (Regla "Enriquecer antes de crear"):** Consulta primero `docs/functional/index.md`. Si ya existe un `UC-*` que cubre el flujo del dominio, **enriquécelo** en su propio archivo (añadiendo `[BR-XX]`, `[EX-XX]`, campos E/S o delta de Mermaid) en lugar de crear un `UC-*` nuevo. Crea `docs/functional/use-cases/UC-[DOMINIO]-[NUM]-[slug].md` desde `.spec/templates/_template_use_case.md` únicamente cuando sea una capacidad de negocio nueva (incluyendo *YAML Frontmatter*, diagrama Mermaid, tablas Inputs/Outputs y reglas `[BR-XX]`).
 2. **Evaluación Autónoma OCL:** Aplica la Matriz Heurística OCL (ver abajo) apoyándote en `.spec/templates/ocl-guidelines.md`.
 3. **Técnica y Contratos Operativos:** Actualiza según corresponda:
    - `docs/technical/database-model.md` (tablas, índices, migraciones y `erDiagram`).
    - `docs/technical/component-design.md` (capas, puertos e invariantes `inv`).
    - `docs/technical/api-contracts.md` (endpoints HTTP/gRPC, eventos asíncronos, idempotencia, concurrencia/aislamiento, RBAC y SLAs).
-4. **Historial Rolling Window:** Actualiza `## 📜 Historial de Revisiones` manteniendo **máximo 3 filas** por documento.
+4. **Historial Rolling Window:** Actualiza `## Historial de Revisiones` manteniendo **máximo 3 filas** por documento vivo.
 
-### Paso 3: Registro en Backlog y Sincronización
-1. Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` (o ejecuta `backend-spec req:new ... --version v0.X.0`) declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`).
+### Paso 3: Registro en Backlog, Detalle de Cambio (Capa 3) y Sincronización
+1. Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` ejecutando `backend-spec req:new ... --version v0.X.0 --with-change-spec` para crear el Detalle de Cambio en `docs/backlog/changes/REQ-*.md` (desde `.spec/templates/_template_change_spec.md`) y enlazar `- **Detalle de Cambio:**`, declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`). En `MAJOR`/`MINOR`, `backend-spec check` exige `- **Detalle de Cambio:**`.
    - **Regla Greenfield de Trazabilidad e Iteraciones:** Todo caso de uso `UC-*.md` creado debe quedar vinculado a su correspondiente `REQ-*` en `docs/backlog/pending.md` (no dejes casos de uso huérfanos sin requerimiento). Propón iteraciones claras por `Versión Objetivo` (`v0.2.0` para el MVP y `v0.3.0`+ para siguientes iteraciones) agrupando los `REQ-*` bajo `## Milestone v0.X.0` mediante `--version v0.X.0`.
-2. Ejecuta `backend-spec sync` y `backend-spec check --strict-backlog` (o `backend-spec check`) para asegurar que catálogos, esquemas JSON y cobertura `UC-* -> REQ-*` estén en verde.
+2. Ejecuta `backend-spec sync` y `backend-spec check --strict-backlog` (o `backend-spec check`) para asegurar que catálogos, esquemas JSON, Detalle de Cambio y cobertura `UC-* -> REQ-*` estén en verde.
 
 ### Paso 4: Puerta de Enlace (`/plan`)
 Presenta el plan de implementación acotado a las fronteras del `REQ-*` y **detén la ejecución hasta recibir aprobación explícita del usuario**.
@@ -45,9 +45,9 @@ Presenta el plan de implementación acotado a las fronteras del `REQ-*` y **det�
 
 ## ⚡ FLUJO DEL CARRIL FAST-TRACK (`PATCH` / Hotfix)
 1. Confirma que el cambio **no modifica contratos públicos de E/S ni esquemas de base de datos**.
-2. Registra el bloque `REQ-[DOMINIO]-[XXX]` con `Tipo: Hotfix / Fix (PATCH - Fast-Track)` y `Referencia Funcional: N/A (PATCH / Fast-Track)` en `docs/backlog/pending.md` (puedes apoyarte en `backend-spec req:new "Título" --domain X --impact PATCH`).
+2. Registra el bloque `REQ-[DOMINIO]-[XXX]` con `Tipo: Hotfix / Fix (PATCH - Fast-Track)` en `docs/backlog/pending.md` (`backend-spec req:new "Título" --domain X --impact PATCH`). Usa `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o pasa `--uc <ruta-UC>` cuando el fix descubra un caso borde o excepción `[EX-XX]` que deba enriquecer un `UC-*` existente (opcionalmente añade `--with-change-spec` si el diagnóstico requiere plan táctico en `docs/backlog/changes/`).
 3. Solicita confirmación breve del usuario indicando los archivos exactos a tocar.
-4. Aplica el protocolo `/diagnose`: reproduce, aísla, formula hipótesis y escribe primero el test de regresión que falla capturando el bug (Red). Aplica la corrección mínima y verifica que la suite completa y `backend-spec check` pasen.
+4. Aplica el protocolo `/diagnose`: reproduce, aísla, formula hipótesis y escribe primero el test de regresión que falla capturando el bug (Red). Aplica la corrección mínima, verifica la suite completa + `backend-spec check` y confirma el **Checklist Pre-Resolve** (enriqueciendo el `UC-*` si se pasó `--uc` y actualizando `docs/technical/` si aplica).
 
 ---
 
@@ -87,7 +87,7 @@ Si una solicitud de cambio toca un dominio que figura en `docs/functional/index.
    graphify update
    ```
    *(O invocando la skill del agente `/graphify . --update`)*. Respeta siempre `.graphifyignore`.
-3. **Checklist `Pre-Resolve` (Documentación Técnica):** Antes de ejecutar `backend-spec resolve`, revisa las `Referencias Técnicas` del `REQ-*` y actualiza los documentos impactados en `docs/technical/` (manteniendo `## Historial de Revisiones` <= 3 filas), o confirma explícitamente `Sin impacto técnico`.
+3. **Checklist `Pre-Resolve` (Documentos Vivos Funcionales y Técnicos):** Antes de ejecutar `backend-spec resolve`, consolida el delta de `docs/backlog/changes/<REQ-ID>.md` revisando tanto los **Documentos Vivos Funcionales** (`Referencia Funcional` cuando no sea `N/A`, incluyendo `PATCH` con `--uc` si reveló un caso borde o `[EX-XX]`) como las **Referencias Técnicas** del `REQ-*` en `docs/technical/` (manteniendo `## Historial de Revisiones` <= 3 filas), o confirma explícitamente `Sin impacto` donde corresponda.
 
 ---
 

@@ -156,6 +156,18 @@ def run_resolve(
         except Exception as exc:
             print(f"[WARN] Aviso al invocar 'graphify update': {exc}")
 
+    func_ref_match = re.search(
+        r"-\s*\*\*Referencias?\s+Funcional(?:es)?:\*\*\s*([^\r\n]+)",
+        req_block,
+        re.IGNORECASE,
+    )
+    if func_ref_match:
+        raw_func_ref = func_ref_match.group(1).strip()
+        if raw_func_ref and not re.match(r"^`?N/A\b", raw_func_ref, re.IGNORECASE):
+            print(
+                f"[INFO] Checklist Pre-Resolve (Documentos Vivos Funcionales a confirmar/enriquecer): {raw_func_ref}"
+            )
+
     tech_ref_match = re.search(
         r"-\s*\*\*Referencias?\s+T[eé]cnicas?:\*\*\s*([^\r\n]+)",
         req_block,

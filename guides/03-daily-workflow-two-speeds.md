@@ -6,22 +6,54 @@ En un proyecto gobernado por `backend-spec`, todo cambio sobre código fuente se
 
 ---
 
+## Modelo de 3 Capas (Documentos Vivos + Backlog + Detalle de Cambio)
+
+`backend-spec` separa el conocimiento permanente del sistema de los artefactos tácticos de ejecución mediante **3 capas trazables**:
+
+```mermaid
+flowchart LR
+    subgraph L1["Capa 1: Documentos Vivos (Fuente de Verdad)"]
+        UC["docs/functional/ (UC-* + index.md)"]
+        TECH["docs/technical/ (API, BD, Componentes, Stack, Deploy)"]
+    end
+    subgraph L2["Capa 2: Backlog (Gobernanza y Fronteras)"]
+        PEND["docs/backlog/pending.md (REQ-*)"]
+        CHLOG["docs/backlog/changelog.md"]
+    end
+    subgraph L3["Capa 3: Detalle de Cambio (Diseno Tactico)"]
+        CS["docs/backlog/changes/REQ-*.md (--with-change-spec)"]
+    end
+
+    UC -->|"Enriquecer antes de crear"| PEND
+    TECH --> PEND
+    PEND -->|"MAJOR / MINOR (obligatorio) o PATCH (opcional)"| CS
+    CS -->|"Checklist Pre-Resolve: consolida delta y Rolling Window <= 3"| L1
+    PEND -->|"backend-spec resolve"| CHLOG
+```
+
+- **Regla "Enriquecer antes de crear":** Antes de abrir un nuevo archivo `UC-*`, consulta `docs/functional/index.md`. Si ya existe un caso de uso para el flujo del dominio, actualízalo en sitio (reglas `[BR-XX]`, excepciones `[EX-XX]`, entradas/salidas o Mermaid) manteniendo `Historial de Revisiones` con máximo **3 filas** (Rolling Window).
+- **Capa 3 (`docs/backlog/changes/REQ-*.md`):** Creada con `--with-change-spec` desde `.spec/templates/_template_change_spec.md` (obligatoria en `MAJOR`/`MINOR` y validada por `backend-spec check`). Al finalizar, sus deltas se consolidan en la Capa 1 durante el **Checklist Pre-Resolve** y el enlace `- **Detalle de Cambio:**` se conserva en `changelog.md`.
+
+---
+
 ## Árbol de Decisión de Dos Velocidades
 
 ```mermaid
 flowchart TD
     S["Solicitud de Cambio Backend"] --> Q{"Altera reglas de negocio, esquema de BD, endpoints o eventos?"}
     Q -->|"Si (MAJOR / MINOR)"| F1["Carril Completo: Entrevista /spec-grill o /grill-me"]
-    F1 --> F2["Caso de Uso UC-* + OCL heuristico"]
+    F1 --> F2["Consultar functional/index.md: Enriquecer o Crear UC-* + OCL"]
     F2 --> F3["docs/technical/ (database-model, api-contracts, component-design)"]
-    F3 --> F4["spec req:new + Plan (/spec-plan o /plan) -> Aprobacion Humana"]
-    F4 --> EX["Implementacion Spec-First acotada a Fronteras"]
-    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: spec req:new --impact PATCH"]
+    F3 --> F4["spec req:new --with-change-spec -> pending.md + changes/REQ-*.md"]
+    F4 --> F5["Plan (/spec-plan o /plan) -> Aprobacion Humana"]
+    F5 --> EX["Implementacion Spec-First acotada a Fronteras"]
+    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: spec req:new --impact PATCH [--uc UC-*]"]
     P1 --> P2["Diagnostico /diagnose + Test de regresion en rojo"]
     P2 --> P3["Confirmacion breve de fronteras"]
     P3 --> EX
     EX --> VAL["Tests + /code-review + spec sync + spec check"]
-    VAL --> RES["spec resolve REQ-XXX --bump"]
+    VAL --> PRE["Checklist Pre-Resolve: Consolidar delta en Documentos Vivos (UC-* y Technical, <= 3 filas)"]
+    PRE --> RES["spec resolve REQ-XXX [--bump] -> changelog.md"]
 ```
 
 ---
@@ -32,14 +64,14 @@ Aplica para nuevas capacidades de negocio, nuevos endpoints, cambios en tablas/m
 
 1. **Contexto primero (`index.md`):** El agente inspecciona `docs/functional/index.md` y `docs/technical/index.md` (y `graphify-out/` si existe) antes de preguntar. Si el cambio toca un módulo pendiente de onboarding (`Pendiente de formalización As-Is`), levanta primero su especificación *As-Is*.
 2. **Entrevista Socrática (`/spec-grill` o `/grill-me`):** Resuelve ambigüedades en reglas de negocio `[BR-*]`, idempotencia (`Idempotency-Key`), concurrencia (`FOR UPDATE` vs. *optimistic locking*), permisos RBAC/anti-IDOR y timeouts. En cambios `MAJOR` o críticos, combina con `/boost`.
-3. **Caso de Uso e Invariantes OCL (`docs/functional/use-cases/`):** Crea o actualiza `UC-[DOMINIO]-[NUM]-[slug].md` siguiendo `.spec/templates/_template_use_case.md` (YAML Frontmatter + diagrama Mermaid + reglas de negocio). Aplica expresiones OCL (`pre`, `post` con `@pre`, `inv`) cuando hay cálculos financieros, inventario/cupos o máquinas de estado (`ocl_applied: true`); omítelas en CRUDs triviales.
+3. **Caso de Uso e Invariantes OCL (`docs/functional/use-cases/`):** Aplica la regla **"Enriquecer antes de crear"** sobre `docs/functional/index.md`: actualiza el `UC-*` existente si el flujo ya existe, o crea `UC-[DOMINIO]-[NUM]-[slug].md` siguiendo `.spec/templates/_template_use_case.md` (YAML Frontmatter + diagrama Mermaid + reglas `[BR-XX]`). Aplica expresiones OCL (`pre`, `post` con `@pre`, `inv`) cuando hay cálculos financieros, inventario/cupos o máquinas de estado (`ocl_applied: true`); omítelas en CRUDs triviales.
 4. **Arquitectura Selectiva (`docs/technical/`):** Actualiza solo los pilares afectados (`database-model.md`, `api-contracts.md`, `component-design.md`, `deployment-strategy.md`), respetando el límite de ventana deslizante (*Rolling Window* máximo de 3 filas en Historial de Revisiones).
-5. **Registro en Backlog, Plan y Tests *Spec-First*:**
+5. **Registro en Backlog, Detalle de Cambio (`--with-change-spec`), Plan y Tests *Spec-First*:**
    ```bash
-   backend-spec req:new "Procesar cobro idempotente" --domain billing --impact MINOR --uc docs/functional/use-cases/UC-BILL-001-process-charge.md
+   backend-spec req:new "Procesar cobro idempotente" --domain billing --impact MINOR --uc docs/functional/use-cases/UC-BILL-001-process-charge.md --with-change-spec
    ```
-   El agente escribe los esqueletos de prueba *Spec-First* y presenta el plan (`/spec-plan` en Claude/Cursor/Windsurf o `/plan` en Antigravity). **No implementa código productivo hasta recibir tu aprobación explícita.**
-6. **Cierre (`Pre-Resolve`), Integración (`Staging`) y Release (`Producción`):** Tras implementar dentro de las fronteras declaradas, pasar la suite de pruebas y auditar con `/code-review`, revisa la `Referencia Técnica` del `REQ-*` antes de `backend-spec resolve` y actualiza los documentos impactados (`api-contracts.md`, `database-model.md`, `component-design.md`, `tech-stack.md`, `deployment-strategy.md`, manteniendo `## Historial de Revisiones` <= 3 filas) o confirma `Sin impacto tecnico`:
+   Esto genera `docs/backlog/changes/REQ-BILL-001.md` desde `.spec/templates/_template_change_spec.md` y enlaza `- **Detalle de Cambio:**` en `docs/backlog/pending.md` (exigido por `backend-spec check` en `MAJOR`/`MINOR`). El agente completa el delta táctico, escribe los esqueletos de prueba *Spec-First* y presenta el plan (`/spec-plan` en Claude/Cursor/Windsurf o `/plan` en Antigravity). **No implementa código productivo hasta recibir tu aprobación explícita.**
+6. **Cierre (`Checklist Pre-Resolve`), Integración (`Staging`) y Release (`Producción`):** Tras implementar dentro de las fronteras declaradas, pasar la suite de pruebas y auditar con `/code-review`, ejecuta el **Checklist Pre-Resolve**: consolida los deltas de `docs/backlog/changes/<REQ-ID>.md` tanto en los **Documentos Vivos Funcionales** (`Referencia Funcional` cuando no sea `N/A`) como en las **Referencias Técnicas** (`api-contracts.md`, `database-model.md`, `component-design.md`, `tech-stack.md`, `deployment-strategy.md`), manteniendo `## Historial de Revisiones` <= 3 filas en cada documento modificado:
    ```bash
    backend-spec sync
    backend-spec check
@@ -62,9 +94,9 @@ Aplica cuando corriges un defecto interno, manejo de errores o ajuste de rendimi
    ```bash
    backend-spec req:new "Corregir desfase de reloj en validacion JWT" --domain auth --impact PATCH
    ```
-   *(El CLI asigna automáticamente `Referencia Funcional: N/A (PATCH / Fast-Track)` y activa el flag interno correspondiente; también puedes usar `--fast-track` explicitamente sobre otro impacto).*
+   *(El CLI asigna `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto. Sin embargo, si el diagnóstico revela un **caso borde no documentado o una nueva excepción `[EX-XX]`**, pasa `--uc docs/functional/use-cases/UC-*.md` para conservar esa referencia y enriquecer el `UC-*` existente; opcionalmente añade `--with-change-spec` si el fix requiere documento táctico).*
 2. El agente aplica el protocolo de depuración `/diagnose` (reproduce, aísla, formula hipótesis, instrumenta), crea o ejecuta primero el test de regresión en rojo y solicita confirmación breve sobre el archivo exacto a tocar.
-3. Tras verificar el fix en verde y pasar `/code-review`:
+3. Tras verificar el fix en verde y pasar `/code-review`, confirma el **Checklist Pre-Resolve** (enriqueciendo el `UC-*` si se vinculó `--uc`, manteniendo Rolling Window <= 3 filas):
    ```bash
    backend-spec sync
    backend-spec check

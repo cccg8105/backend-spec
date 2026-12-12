@@ -16,6 +16,7 @@
 - **Versión Objetivo:** `v1.1.0`
 - **Referencia Funcional:** `docs/functional/use-cases/UC-BILL-001-process-charge.md`
 - **Referencia Técnica:** `docs/technical/component-design.md`, `docs/technical/api-contracts.md`
+- **Detalle de Cambio:** `docs/backlog/changes/REQ-BILL-001.md`
 
 #### Fronteras y Artefactos:
 - **Artefactos a Modificar / Crear:**
