@@ -412,6 +412,23 @@ def run_check(
                         f"{req_id}: La Referencia Técnica '{t_ref}' no existe en el repositorio"
                     )
 
+            # Validar Detalle de Cambio (Decision 3 - Opcion B Estricta)
+            change_spec_ref = req_data["references"].get("change_spec", "")
+            if not is_patch and req_data["impact_type"] in ("MAJOR", "MINOR") and not change_spec_ref:
+                errors.append(
+                    f"{req_id}: Los requerimientos {req_data['impact_type']} requieren '- **Detalle de Cambio:**' "
+                    "(crealo con '--with-change-spec')"
+                )
+            if change_spec_ref:
+                norm_cs = change_spec_ref.replace("\\", "/").lstrip("./")
+                cs_path = project_root / norm_cs
+                if not cs_path.is_file():
+                    errors.append(
+                        f"{req_id}: El Detalle de Cambio '{norm_cs}' no existe en el repositorio"
+                    )
+                else:
+                    _check_markdown_links(cs_path, errors)
+
             # Validar existencia física de archivos marcados [MODIFY] o [DELETE]
             for art in req_data["boundaries"]["artifacts"]:
                 norm_path = art["path"].replace("\\", "/").lstrip("./")

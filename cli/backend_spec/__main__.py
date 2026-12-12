@@ -141,6 +141,12 @@ def main():
         help="Activa explícitamente el carril ligero Micro-Spec sin exigir caso de uso nuevo",
     )
     new_req_parser.add_argument(
+        "--with-change-spec",
+        action="store_true",
+        default=False,
+        help="Genera docs/backlog/changes/<REQ-ID>.md desde el blueprint y lo enlaza al requerimiento",
+    )
+    new_req_parser.add_argument(
         "--from-audit",
         dest="from_audit",
         default=None,
@@ -233,6 +239,7 @@ def main():
             uc_ref=args.uc_ref,
             fast_track=args.fast_track,
             from_audit=args.from_audit,
+            with_change_spec=args.with_change_spec,
         )
         if not req_id:
             sys.exit(1)

@@ -45,7 +45,11 @@
       "required": ["functional", "technical"],
       "properties": {
         "functional": { "type": "string" },
-        "technical": { "type": "array", "items": { "type": "string" } }
+        "technical": { "type": "array", "items": { "type": "string" } },
+        "change_spec": {
+          "type": "string",
+          "description": "Ruta al documento de detalle de cambio docs/backlog/changes/REQ-*.md"
+        }
       }
     },
     "boundaries": {

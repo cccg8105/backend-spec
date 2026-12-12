@@ -1,8 +1,10 @@
+import datetime
 import re
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 from backend_spec.commands.sync_index_cmd import run_sync_index
+from backend_spec.validator.schema_validator import locate_framework_asset
 
 
 def _slugify(text: str) -> str:
@@ -120,6 +122,68 @@ def _insert_req_under_milestone(
     return pending_content[:sec_start] + new_section + suffix
 
 
+def _create_change_spec_file(
+    project_root: Path,
+    req_id: str,
+    title: str,
+    impact: str,
+    uc_ref: str,
+) -> Tuple[str, bool]:
+    rel_path = f"docs/backlog/changes/{req_id}.md"
+    dest = project_root / rel_path
+    if dest.exists():
+        return rel_path, False
+
+    local_tmpl = project_root / ".spec" / "templates" / "_template_change_spec.md"
+    template_text: Optional[str] = None
+    if local_tmpl.is_file():
+        template_text = local_tmpl.read_text(encoding="utf-8")
+    else:
+        fw_templates = locate_framework_asset("templates")
+        if fw_templates:
+            fw_tmpl = fw_templates / ".spec" / "templates" / "_template_change_spec.md"
+            if fw_tmpl.is_file():
+                template_text = fw_tmpl.read_text(encoding="utf-8")
+
+    today = datetime.date.today().isoformat()
+    if template_text is None:
+        template_text = (
+            f"---\n"
+            f"id: CHG-{req_id}\n"
+            f'requirement: "{req_id}"\n'
+            f'impact_type: "{impact.upper()}"\n'
+            f"status: Borrador\n"
+            f"date: {today}\n"
+            f"---\n\n"
+            f"# Detalle de Cambio: {req_id} - {title}\n\n"
+            f"## 1. Contexto y Objetivo / Diagnostico (/diagnose)\n\n"
+            f"- **Contexto / Problema:** {title}\n\n"
+            f"## 2. Impacto en Documentos Vivos (Delta)\n\n"
+            f"| Documento Vivo | Tipo (`UC`/`Technical`) | Accion (`Enriquecer`/`Crear`/`Sin impacto`) | Detalle del Delta |\n"
+            f"| :--- | :--- | :--- | :--- |\n"
+            f"| `{uc_ref}` | `UC` | `Enriquecer` | Pendiente de detalle. |\n\n"
+            f"## 3. Diseno Tactico y Plan Paso a Paso\n\n"
+            f"1. Implementar cambios dentro de las fronteras declaradas.\n\n"
+            f"## 4. Plan de Pruebas y Riesgos\n\n"
+            f"- Ejecutar suite de pruebas completa y `backend-spec check`.\n"
+        )
+    else:
+        rendered = template_text.replace("CHG-REQ-[DOMINIO]-[NUM]", f"CHG-{req_id}")
+        rendered = rendered.replace("REQ-[DOMINIO]-[NUM]", req_id)
+        rendered = rendered.replace("[MAJOR | MINOR | PATCH]", impact.upper())
+        rendered = rendered.replace("YYYY-MM-DD", today)
+        rendered = rendered.replace("[Titulo del Requerimiento]", title)
+        if uc_ref and not uc_ref.upper().startswith("N/A"):
+            rendered = rendered.replace(
+                "docs/functional/use-cases/UC-[DOMINIO]-[NUM]-[slug].md", uc_ref
+            )
+        template_text = rendered
+
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(template_text, encoding="utf-8")
+    return rel_path, True
+
+
 def run_new_req(
     project_root: Path,
     title: Optional[str] = None,
@@ -130,6 +194,7 @@ def run_new_req(
     uc_ref: Optional[str] = None,
     fast_track: bool = False,
     from_audit: Optional[str] = None,
+    with_change_spec: bool = False,
 ) -> Optional[str]:
     project_root = Path(project_root).resolve()
     pending_file = project_root / "docs" / "backlog" / "pending.md"
@@ -202,13 +267,21 @@ def run_new_req(
         resolved_uc_ref = uc_ref if uc_ref else "N/A (PATCH / Fast-Track)"
         req_type_label = "Hotfix / Fix (PATCH - Fast-Track)"
         action_src = "MODIFY" if (project_root / src_artifact).exists() else "NEW"
+        change_spec_rel = ""
+        cs_created = False
+        change_spec_line = ""
+        if with_change_spec:
+            change_spec_rel, cs_created = _create_change_spec_file(
+                project_root, req_id, title, impact, resolved_uc_ref
+            )
+            change_spec_line = f"\n- **Detalle de Cambio:** `{change_spec_rel}`"
         req_block = f"""
 ### [{req_id}] {title}
 - **Prioridad:** {priority}
 - **Tipo:** {req_type_label}
 - **Versión Objetivo:** `{target_version}`
 - **Referencia Funcional:** `{resolved_uc_ref}`
-- **Referencia Técnica:** `docs/technical/component-design.md`
+- **Referencia Técnica:** `docs/technical/component-design.md`{change_spec_line}
 
 #### Fronteras y Artefactos:
 - **Artefactos a Modificar / Crear:**
@@ -228,13 +301,21 @@ def run_new_req(
             else f"docs/functional/use-cases/UC-{domain_upper}-{next_num:03d}-{slug}.md"
         )
         action_src = "MODIFY" if (project_root / src_artifact).exists() else "NEW"
+        change_spec_rel = ""
+        cs_created = False
+        change_spec_line = ""
+        if with_change_spec:
+            change_spec_rel, cs_created = _create_change_spec_file(
+                project_root, req_id, title, impact, resolved_uc_ref
+            )
+            change_spec_line = f"\n- **Detalle de Cambio:** `{change_spec_rel}`"
         req_block = f"""
 ### [{req_id}] {title}
 - **Prioridad:** {priority}
 - **Tipo:** Feature ({impact.upper()})
 - **Versión Objetivo:** `{target_version}`
 - **Referencia Funcional:** `{resolved_uc_ref}`
-- **Referencia Técnica:** `docs/technical/component-design.md`, `docs/technical/api-contracts.md`
+- **Referencia Técnica:** `docs/technical/component-design.md`, `docs/technical/api-contracts.md`{change_spec_line}
 
 #### Fronteras y Artefactos:
 - **Artefactos a Modificar / Crear:**
@@ -261,8 +342,18 @@ def run_new_req(
 
     print(f"[OK] Requerimiento creado exitosamente: {req_id}")
     print("[INFO] Archivo actualizado: docs/backlog/pending.md")
+    if with_change_spec:
+        if cs_created:
+            print(f"[OK] Detalle de Cambio creado: {change_spec_rel}")
+        else:
+            print(f"[INFO] Detalle de Cambio existente conservado: {change_spec_rel}")
     if is_fast_track:
-        print("[INFO] Modo Fast-Track (PATCH) activado: ceremonia ligera sin exigir nuevo caso de uso.\n")
+        if uc_ref:
+            print(
+                f"[INFO] Modo Fast-Track (PATCH) activado con Referencia Funcional explicita: '{resolved_uc_ref}'.\n"
+            )
+        else:
+            print("[INFO] Modo Fast-Track (PATCH) activado: ceremonia ligera sin exigir nuevo caso de uso.\n")
     else:
         print(f"[INFO] Asegúrate de crear/actualizar '{resolved_uc_ref}' antes de ejecutar 'backend-spec check'.\n")
     return req_id
