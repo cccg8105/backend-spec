@@ -139,7 +139,7 @@ mi-servicio-backend/
 ├── .git/hooks/pre-commit            # Guardrail Git (backend-spec check --staged)
 ├── .github/workflows/
 │   └── backend-spec-check.yml       # Guardrail CI opt-in (--ci github, gestionado con marcador)
-└── [Adaptadores de harness]         # .gemini/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill backend-deploy)
+└── [Adaptadores de harness]         # .agents/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill backend-deploy)
 ```
 
 ---

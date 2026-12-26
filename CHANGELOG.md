@@ -28,9 +28,11 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 - Trazabilidad inversa `UC-* -> REQ-*` (`[WARN]` por defecto y `--strict-backlog` en `backend-spec check`), agrupación automática bajo `## Milestone vX.Y.Z` en `new_req_cmd.py`, filtrado de bloques cercados y columna `Version` ordenada por SemVer/prioridad en `sync_index_cmd.py`, y refuerzo del flujo Greenfield multi-iteración en `AGENTS.md`, `03_create_requirement.md`, skills y `guides/01-new-projects-greenfield.md` (`38/38` pruebas en verde).
 
 ### Changed
+- Migración del adaptador y skills de Google Antigravity de `.gemini/` a `.agents/` (`.agents/rules/backend-spec.md` y `.agents/skills/`), incluyendo migración automática y segura de rutas legadas en `backend-spec update` (preserva texto del usuario fuera de los marcadores gestionados y archivos ajenos en `.gemini/`, poda directorios vacíos y soporta `--dry-run`) y compatibilidad hacia atrás en listas de exclusión y detección.
 - Actualizados `agent-prompts/commands/02c_plan_deployment.md`, `guides/01-new-projects-greenfield.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md` con el flujo `backend-deploy` y `--ci github`.
 
 ### Fixed
+- Actualización de seguridad en `examples/sample-payment-api/package.json` (`zod` `^3.23.8` -> `^4.6.6`, `vitest` `^2.1.0` -> `^4.1.11`), incorporando y reemplazando `fix/sample-payment-api-dependabot`.
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para resolver el fallo en runners `ubuntu-latest` (Ubuntu 26.04 sin binarios de Python 3.9 EOL) y el uso de `tomllib` (Python 3.11+) en la suite de pruebas de empaquetado.
 
 ### Planned

@@ -251,12 +251,12 @@ paths:
     if harnesses_root and harnesses_root.exists():
         for h in harnesses_to_install:
             if h == "antigravity":
-                gemini_rules = target_dir / ".gemini" / "rules"
-                gemini_rules.mkdir(parents=True, exist_ok=True)
+                agents_rules = target_dir / ".agents" / "rules"
+                agents_rules.mkdir(parents=True, exist_ok=True)
                 src_rule = harnesses_root / "antigravity" / "rules" / "backend-spec.md"
                 if src_rule.exists():
-                    _update_managed_markdown(gemini_rules / "backend-spec.md", src_rule, dry_run=False)
-                    print("[OK] Adaptador instalado: .gemini/rules/backend-spec.md (Google Antigravity)")
+                    _update_managed_markdown(agents_rules / "backend-spec.md", src_rule, dry_run=False)
+                    print("[OK] Adaptador instalado: .agents/rules/backend-spec.md (Google Antigravity)")
 
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:

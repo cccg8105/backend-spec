@@ -1,9 +1,11 @@
+import io
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 cli_dir = Path(__file__).resolve().parent.parent
@@ -293,6 +295,77 @@ class TestUpdateScenarios(unittest.TestCase):
         managed_wf.write_text(custom_body, encoding="utf-8")
         self.assertTrue(run_update(proj_default, dry_run=False, ci="github"))
         self.assertEqual(managed_wf.read_text(encoding="utf-8"), custom_body)
+
+    def test_scenario_9_antigravity_legacy_gemini_to_agents_migration(self):
+        """Escenario 9: Migra .gemini/ legado a .agents/ preservando reglas y archivos del usuario."""
+        proj = self.test_dir / "legacy-antigravity"
+        proj.mkdir()
+        (proj / "package.json").write_text(
+            '{\n  "name": "legacy-ag-api",\n  "version": "1.0.0"\n}\n', encoding="utf-8"
+        )
+        run_init(proj, harness="antigravity")
+
+        # Simular proyecto creado antes de la migración a .agents/
+        shutil.move(str(proj / ".agents"), str(proj / ".gemini"))
+        self.assertFalse((proj / ".agents").exists())
+
+        legacy_rule = proj / ".gemini" / "rules" / "backend-spec.md"
+        user_rule_tail = "\n\n# Regla Propia de Antigravity\n- Mantener respuestas en español.\n"
+        legacy_rule.write_text(
+            legacy_rule.read_text(encoding="utf-8") + user_rule_tail, encoding="utf-8"
+        )
+
+        # Añadir archivo de usuario ajeno en .gemini/rules/
+        custom_file = proj / ".gemini" / "rules" / "custom.md"
+        custom_content = "# Regla ajena al framework\n"
+        custom_file.write_text(custom_content, encoding="utf-8")
+
+        # 1. Dry-run: cero cambios en disco y registra mensajes [DRY-RUN]
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            ok_dry = run_update(proj, dry_run=True)
+        self.assertTrue(ok_dry)
+        dry_output = buf.getvalue()
+        self.assertIn("[DRY-RUN]", dry_output)
+        self.assertIn(".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md", dry_output)
+        self.assertFalse((proj / ".agents").exists())
+        self.assertTrue(legacy_rule.exists())
+        self.assertTrue((proj / ".gemini" / "skills" / "backend-spec" / "SKILL.md").exists())
+
+        # 2. Update real: migra a .agents/, preserva texto fuera de marcadores y custom.md
+        ok_real = run_update(proj, dry_run=False)
+        self.assertTrue(ok_real)
+
+        new_rule = proj / ".agents" / "rules" / "backend-spec.md"
+        self.assertTrue(new_rule.exists())
+        new_rule_text = new_rule.read_text(encoding="utf-8")
+        self.assertIn("<!-- BACKEND-SPEC:START -->", new_rule_text)
+        self.assertIn("<!-- BACKEND-SPEC:END -->", new_rule_text)
+        self.assertIn(".agents/skills/backend-deploy/SKILL.md", new_rule_text)
+        self.assertIn("Regla Propia de Antigravity", new_rule_text)
+
+        self.assertTrue((proj / ".agents" / "skills" / "backend-spec" / "SKILL.md").exists())
+        self.assertTrue((proj / ".agents" / "skills" / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((proj / ".agents" / "skills" / "backend-deploy" / "SKILL.md").exists())
+
+        self.assertFalse(legacy_rule.exists())
+        self.assertFalse((proj / ".gemini" / "skills").exists())
+        self.assertTrue(custom_file.exists())
+        self.assertEqual(custom_file.read_text(encoding="utf-8"), custom_content)
+
+        # 3. Proyecto sin archivos ajenos: poda .gemini/rules, .gemini/skills y .gemini por completo
+        clean_proj = self.test_dir / "legacy-antigravity-clean"
+        clean_proj.mkdir()
+        (clean_proj / "package.json").write_text(
+            '{\n  "name": "legacy-ag-clean",\n  "version": "1.0.0"\n}\n', encoding="utf-8"
+        )
+        run_init(clean_proj, harness="antigravity")
+        shutil.move(str(clean_proj / ".agents"), str(clean_proj / ".gemini"))
+
+        self.assertTrue(run_update(clean_proj, dry_run=False))
+        self.assertTrue((clean_proj / ".agents" / "rules" / "backend-spec.md").exists())
+        self.assertTrue((clean_proj / ".agents" / "skills" / "backend-spec" / "SKILL.md").exists())
+        self.assertFalse((clean_proj / ".gemini").exists())
 
 
 if __name__ == "__main__":

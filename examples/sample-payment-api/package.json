@@ -9,9 +9,9 @@
   "dependencies": {
     "express": "^4.19.2",
     "@prisma/client": "^5.18.0",
-    "zod": "^3.23.8"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
-    "vitest": "^2.1.0"
+    "vitest": "^4.1.11"
   }
 }

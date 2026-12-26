@@ -162,7 +162,7 @@ spec check --security
 
 | Harness | Archivo de Regla Instalado | Comandos / Workflows Backend | Estrategia de Entrevista |
 | :--- | :--- | :--- | :--- |
-| **Antigravity** | `.gemini/rules/backend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` + skills en `.gemini/skills/` | `/grill-me` interactivo nativo |
+| **Antigravity** | `.agents/rules/backend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` + skills en `.agents/skills/` | `/grill-me` interactivo nativo |
 | **Claude Code** | `CLAUDE.md` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-resolve` en `.claude/commands/` | Herramienta `AskUserQuestion` (2-4 decisiones con `(Recommended)` primero) |
 | **Cursor** | `.cursor/rules/backend-spec.mdc` | `/spec-bootstrap`, `/spec-grill`, `/spec-plan` en `.cursor/commands/` | Herramienta `AskQuestion` interactiva |
 | **Windsurf** | `.windsurfrules` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-execute` en `.windsurf/workflows/` | Pausa estructurada en chat (`A) (Recomendado) / B) / C)`) |

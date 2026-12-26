@@ -61,6 +61,7 @@ SKIP_DIRS = {
     "build",
     "target",
     "graphify-out",
+    ".agents",
     ".gemini",
     ".cursor",
     ".claude",

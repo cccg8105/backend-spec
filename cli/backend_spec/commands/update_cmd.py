@@ -15,10 +15,22 @@ from backend_spec.detector.version_extractor import compute_next_milestone, extr
 from backend_spec.validator.schema_validator import locate_framework_asset
 
 HARNESS_DETECTION_PATHS = {
-    "antigravity": [Path(".gemini/rules/backend-spec.md"), Path(".gemini/skills/backend-spec")],
+    "antigravity": [
+        Path(".agents/rules/backend-spec.md"),
+        Path(".agents/skills/backend-spec"),
+        Path(".gemini/rules/backend-spec.md"),
+        Path(".gemini/skills/backend-spec"),
+    ],
     "cursor": [Path(".cursor/rules/backend-spec.mdc"), Path(".cursor/commands")],
     "claude": [Path("CLAUDE.md"), Path(".claude/commands")],
     "windsurf": [Path(".windsurfrules"), Path(".windsurf/workflows")],
+}
+
+HARNESS_SKILLS: Dict[str, Tuple[str, ...]] = {
+    "antigravity": ("backend-spec", "backend-spec-bootstrap", "backend-deploy"),
+    "cursor": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+    "claude": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+    "windsurf": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
 }
 
 
@@ -254,23 +266,17 @@ def _install_harness_skills(
         return res
 
     dest_map = {
-        "antigravity": (target_dir / ".gemini" / "skills", ".gemini/skills"),
+        "antigravity": (target_dir / ".agents" / "skills", ".agents/skills"),
         "cursor": (target_dir / ".cursor" / "skills", ".cursor/skills"),
         "claude": (target_dir / ".claude" / "skills", ".claude/skills"),
         "windsurf": (target_dir / ".windsurf" / "skills", ".windsurf/skills"),
     }
-    skills_by_harness = {
-        "antigravity": ("backend-spec", "backend-spec-bootstrap", "backend-deploy"),
-        "cursor": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-        "claude": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-        "windsurf": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-    }
 
-    if harness not in dest_map:
+    if harness not in dest_map or harness not in HARNESS_SKILLS:
         return installed_items
 
     skills_dest, rel_prefix = dest_map[harness]
-    for sk in skills_by_harness[harness]:
+    for sk in HARNESS_SKILLS[harness]:
         src_file = skills_src / sk / "SKILL.md"
         if src_file.exists():
             dest_file = skills_dest / sk / "SKILL.md"
@@ -280,6 +286,78 @@ def _install_harness_skills(
             installed_items.append(f"{rel_prefix}/{sk}/SKILL.md")
 
     return installed_items
+
+
+def _migrate_legacy_antigravity_paths(
+    target_dir: Path, managed_skills: Tuple[str, ...], dry_run: bool = False
+) -> List[str]:
+    """Elimina artefactos gestionados legados en .gemini/ tras migrar a .agents/, preservando archivos ajenos."""
+    logs: List[str] = []
+    prefix = "[DRY-RUN] " if dry_run else ""
+    gemini_dir = target_dir / ".gemini"
+    legacy_rules_dir = gemini_dir / "rules"
+    legacy_rule = legacy_rules_dir / "backend-spec.md"
+    new_rule = target_dir / ".agents" / "rules" / "backend-spec.md"
+    legacy_skills_dir = gemini_dir / "skills"
+
+    if legacy_rule.is_file():
+        if not new_rule.exists() and not dry_run:
+            new_rule.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(legacy_rule, new_rule)
+            logs.append(
+                "[OK] Migrado adaptador Antigravity legado: "
+                ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+            )
+        if dry_run:
+            logs.append(
+                f"[OK] {prefix}Eliminaría regla legada: .gemini/rules/backend-spec.md"
+            )
+        else:
+            legacy_rule.unlink()
+            logs.append("[OK] Eliminada regla legada: .gemini/rules/backend-spec.md")
+
+    for sk in managed_skills:
+        legacy_sk_dir = legacy_skills_dir / sk
+        if legacy_sk_dir.exists() and legacy_sk_dir.is_dir():
+            rel = f".gemini/skills/{sk}"
+            if dry_run:
+                logs.append(f"[OK] {prefix}Eliminaría skill legada: {rel}")
+            else:
+                shutil.rmtree(legacy_sk_dir)
+                logs.append(f"[OK] Eliminada skill legada: {rel}")
+
+    for dir_path in (legacy_rules_dir, legacy_skills_dir, gemini_dir):
+        if not dir_path.exists() or not dir_path.is_dir():
+            continue
+        rel_dir = dir_path.relative_to(target_dir).as_posix()
+        if dry_run:
+            entries = list(dir_path.iterdir())
+            if dir_path == legacy_rules_dir:
+                remaining = [e for e in entries if e.name != "backend-spec.md"]
+            elif dir_path == legacy_skills_dir:
+                remaining = [e for e in entries if e.name not in managed_skills]
+            else:
+                remaining = []
+                for e in entries:
+                    if e == legacy_rules_dir and e.is_dir():
+                        if any(sub.name != "backend-spec.md" for sub in e.iterdir()):
+                            remaining.append(e)
+                    elif e == legacy_skills_dir and e.is_dir():
+                        if any(sub.name not in managed_skills for sub in e.iterdir()):
+                            remaining.append(e)
+                    else:
+                        remaining.append(e)
+            if not remaining:
+                logs.append(f"[OK] {prefix}Podaría directorio legado vacío: {rel_dir}")
+        else:
+            try:
+                if not any(dir_path.iterdir()):
+                    dir_path.rmdir()
+                    logs.append(f"[OK] Podado directorio legado vacío: {rel_dir}")
+            except OSError:
+                pass
+
+    return logs
 
 
 def _migrate_legacy_docs_and_config(
@@ -659,14 +737,35 @@ def run_update(
     # 5. Actualizar Harnesses preservando reglas del usuario e instalando skills
     for h in installed_harnesses:
         if h == "antigravity":
-            dest_rule = target_dir / ".gemini" / "rules" / "backend-spec.md"
+            legacy_rule = target_dir / ".gemini" / "rules" / "backend-spec.md"
+            dest_rule = target_dir / ".agents" / "rules" / "backend-spec.md"
+            if legacy_rule.is_file() and not dest_rule.exists():
+                if not dry_run:
+                    dest_rule.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(legacy_rule, dest_rule)
+                    print(
+                        "[OK] Migrado adaptador Antigravity legado: "
+                        ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+                    )
+                else:
+                    print(
+                        f"[OK] {prefix}Migraría adaptador Antigravity legado: "
+                        ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+                    )
+
             src_rule = harnesses_root / "antigravity" / "rules" / "backend-spec.md"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"[OK] {prefix}Adaptador Antigravity (.gemini/rules/backend-spec.md): {res}")
+            print(f"[OK] {prefix}Adaptador Antigravity (.agents/rules/backend-spec.md): {res}")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
                 print(f"[OK] {prefix}Skills Antigravity instaladas: {', '.join(skills_inst)}")
+
+            mig_logs = _migrate_legacy_antigravity_paths(
+                target_dir, HARNESS_SKILLS["antigravity"], dry_run=dry_run
+            )
+            for log_msg in mig_logs:
+                print(log_msg)
 
         elif h == "cursor":
             dest_rule = target_dir / ".cursor" / "rules" / "backend-spec.mdc"
