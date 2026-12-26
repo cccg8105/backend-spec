@@ -34,7 +34,7 @@ def main():
     init_parser = subparsers.add_parser("init", help="Inicializa backend-spec en el proyecto destino")
     init_parser.add_argument(
         "--harness",
-        choices=["all", "antigravity", "cursor", "claude", "windsurf"],
+        choices=["all", "antigravity", "cursor", "claude", "windsurf", "grok"],
         default="all",
         help="Harness de IA a configurar",
     )
@@ -83,7 +83,7 @@ def main():
     )
     update_parser.add_argument(
         "--harness",
-        choices=["all", "antigravity", "cursor", "claude", "windsurf"],
+        choices=["all", "antigravity", "cursor", "claude", "windsurf", "grok"],
         default=None,
         help="Harness a actualizar o añadir (por defecto auto-detecta los instalados)",
     )

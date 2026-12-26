@@ -8,7 +8,7 @@
 2. **Inmutabilidad SemVer e Integración con Manifiestos:** Sincroniza versiones en `package.json`, `pyproject.toml`, `pom.xml`, `build.gradle*`, `Cargo.toml`, `*.csproj` o `VERSION` (Go) con protección anti-downgrade.
 3. **Validación Determinista Draft-07, OCL, Seguridad y Defensa en Profundidad (3 Capas):** Verifica enlaces físicos, Detalle de Cambio en `MAJOR`/`MINOR`, diagramas Mermaid, invariantes OCL heurísticos, Rolling Window (`<= 3` filas), alertas de Dependabot vía GitHub CLI (`gh` / `backend-spec check --security`), y aplica 3 capas de protección: hook `PreToolUse` en tiempo de edición (`--guard-path`, modo `deny`/`ask`/`off`), hook `pre-commit` (`--staged`) contra *commits fantasma* y CI en servidor (`--ci github`).
 4. **Flujo de Dos Velocidades:** Máximo rigor en `MAJOR`/`MINOR` (`UC-*`, `Detalle de Cambio`, contratos de idempotencia/concurrencia/RBAC y pruebas *Spec-First*), carril ágil *Fast-Track* en `PATCH` (permitiendo `--uc` para enriquecer un `UC-*` existente si descubre casos borde o `[EX-XX]`) y **Checklist Pre-Resolve** al cierre.
-5. **Onboarding Multi-Harness:** Soporte nativo para **Antigravity, Claude Code, Cursor y Windsurf** con descubrimiento progresivo *Brownfield* y bloques delimitados seguros para monorepos.
+5. **Onboarding Multi-Harness:** Soporte nativo para **Antigravity, Claude Code, Cursor, Windsurf y Grok Build** con descubrimiento progresivo *Brownfield*, bloques delimitados seguros para monorepos y hooks `PreToolUse` multi-harness (`.agents/hooks.json`, `.claude/settings.json`, `.cursor/hooks.json` y `.grok/hooks/backend-spec-backlog-guard.json` vía `/hooks-trust`).
 
 ---
 

@@ -67,8 +67,8 @@ Ambas entradas de consola (`backend-spec` y su alias corto `spec`) comparten las
 
 | Comando | Flags Principales | Propósito |
 | :--- | :--- | :--- |
-| `spec init` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--versioning {semver,calver,sequential}`, `--ecosystem {node,python,python_legacy,java_maven,kotlin_gradle,java_gradle,rust,go,dotnet}`, `--mode {auto,greenfield,brownfield}`, `--ci {none,github}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, skills (incluyendo `backend-deploy`), `.graphifyignore`, `.gitignore`, `.git/hooks/pre-commit` y opcionalmente el guardrail `.github/workflows/backend-spec-check.yml` (`--ci github`). |
-| `spec update` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf}`, `--dry-run`, `--refresh-stack`, `--ci {none,github}` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/spec-*`, bloques delimitados en harnesses, `.graphifyignore`, migraciones desde `v0.x`, hook `pre-commit` y workflow CI gestionado (`# BACKEND-SPEC-CI-MANAGED`) **sin sobrescribir `docs/` vivas**. Con `--refresh-stack`, re-detecta el manifiesto y sincroniza `.spec/config.yaml` + `docs/technical/tech-stack.md`. |
+| `spec init` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf,grok}`, `--versioning {semver,calver,sequential}`, `--ecosystem {node,python,python_legacy,java_maven,kotlin_gradle,java_gradle,rust,go,dotnet}`, `--mode {auto,greenfield,brownfield}`, `--ci {none,github}`, `-i/--interactive`, `-f/--force` | Inicializa `.spec/`, `docs/`, blueprints, reglas del harness, hooks `PreToolUse`, skills (incluyendo `backend-deploy`), `.graphifyignore`, `.gitignore`, `.git/hooks/pre-commit` y opcionalmente el guardrail `.github/workflows/backend-spec-check.yml` (`--ci github`). |
+| `spec update` | `--dir DIR`, `--harness {all,antigravity,cursor,claude,windsurf,grok}`, `--dry-run`, `--refresh-stack`, `--ci {none,github}` | Actualiza de forma idempotente `.spec/templates/`, skills, comandos `/spec-*`, bloques delimitados en harnesses, hooks `PreToolUse` (fusión JSON segura), `.graphifyignore`, migraciones desde `v0.x`, hook `pre-commit` y workflow CI gestionado (`# BACKEND-SPEC-CI-MANAGED`) **sin sobrescribir `docs/` vivas**. Con `--refresh-stack`, re-detecta el manifiesto y sincroniza `.spec/config.yaml` + `docs/technical/tech-stack.md`. |
 | `spec bootstrap` | `--dir DIR`, `--mode {auto,full,progressive}`, `--reset` | Escanea un proyecto existente (*Brownfield*), pre-pobla `tech-stack.md`, dominios en `.spec/config.yaml`, `api-contracts.md`, crea `audit-proposals.md` y genera `.spec/bootstrap-report.md` preservando casillas `- [x]`. |
 | `spec req:new [titulo]` | `--dir DIR`, `--domain DOMAIN`, `--priority {P1,P2,P3}`, `--impact {MAJOR,MINOR,PATCH}`, `--version TARGET_VERSION`, `--uc UC_REF`, `--fast-track`, `--from-audit FROM_AUDIT` | Registra un requerimiento `REQ-*` en `docs/backlog/pending.md` (o promueve un hallazgo `AUDIT-*` de `audit-proposals.md`), selecciona el patrón de artefactos según el ecosistema y sincroniza índices. |
 | `spec sync` | `--dir DIR` | Reconstruye de forma determinista las tablas `SYNC:BACKLOG_TABLE`, `SYNC:FUNCTIONAL_CATALOG` y `SYNC:PENDING_DOMAINS` en `docs/backlog/index.md` y `docs/functional/index.md`. |
@@ -103,7 +103,7 @@ backend-spec/
 │       └── validator/               # Parser YAML Frontmatter, validador Draft-07, enlaces y --staged
 │
 ├── schemas/                         # 7 JSON Schemas Draft-07 (sin dependencias)
-├── harnesses/                       # Reglas gestionadas por harness (antigravity, claude, cursor, windsurf)
+├── harnesses/                       # Reglas y hooks gestionados por harness (antigravity, claude, cursor, windsurf, grok)
 ├── templates/                       # Activos distribuibles (.spec/, hooks pre-commit, comandos/workflows)
 ├── examples/
 │   └── sample-payment-api/          # Proyecto piloto validado con backend-spec check
@@ -117,6 +117,8 @@ mi-servicio-backend/
 ├── .spec/
 │   ├── config.yaml                  # Ecosistema, version_file, patrones de test, dominios y harnesses
 │   ├── bootstrap-report.md          # Checklist GPS Brownfield (generado por spec bootstrap)
+│   ├── hooks/
+│   │   └── spec_backlog_guard.py    # Script guardia compartido (claude, cursor, grok)
 │   └── templates/                   # 9 blueprints y ocl-guidelines.md de consulta para el agente
 ├── docs/
 │   ├── functional/
@@ -142,7 +144,7 @@ mi-servicio-backend/
 │   └── spec_backlog_guard.py        # Script guardia agnostico de harness (--guard-path)
 ├── .github/workflows/
 │   └── backend-spec-check.yml       # Guardrail CI opt-in (--ci github, gestionado con marcador)
-└── [Adaptadores de harness]         # .agents/, CLAUDE.md + .claude/, .cursor/, .windsurfrules + .windsurf/ (incl. skill backend-deploy)
+└── [Adaptadores de harness]         # .agents/, CLAUDE.md + .claude/settings.json, .cursor/hooks.json, .windsurfrules, .grok/hooks/ (incl. skill backend-deploy)
 ```
 
 ---
@@ -153,9 +155,19 @@ Cuando un monorepo utiliza simultáneamente `backend-spec` y `frontend-spec`:
 - Las instrucciones compartidas en `CLAUDE.md` y `.windsurfrules` se encapsulan entre `<!-- BACKEND-SPEC:START -->` y `<!-- BACKEND-SPEC:END -->`.
 - El hook `.git/hooks/pre-commit` encapsula el guardrail backend entre `# BACKEND-SPEC:START` y `# BACKEND-SPEC:END`.
 - En `.agents/hooks.json`, `backend-spec` gestiona exclusivamente la clave `"backend-spec-backlog-guard"`, preservando otros hooks de usuario y cualquier propiedad `"enabled": false` explícita (y omitiendo la sobrescritura si el JSON es inválido).
+- En `.claude/settings.json`, `backend-spec` fusiona únicamente la entrada gestionada de `hooks.PreToolUse` cuyo comando contiene `spec_backlog_guard.py`, preservando `permissions`, `env`, MCPs y hooks ajenos.
+- En `.cursor/hooks.json`, `backend-spec` garantiza `"version": 1` y fusiona únicamente la entrada gestionada de `hooks.preToolUse` cuyo comando contiene `spec_backlog_guard.py`, preservando hooks ajenos.
+- En `.grok/hooks/backend-spec-backlog-guard.json`, `backend-spec` escribe un archivo dedicado; en Grok Build ejecuta `/hooks-trust` para aprobar y activar el hook.
 - Al ejecutar `backend-spec update`, solo se reemplaza el bloque gestionado correspondiente, preservando intactos los bloques de `FRONTEND-SPEC` y cualquier regla personalizada del equipo fuera de los marcadores.
 
 La protección opera en **3 capas de defensa en profundidad**: `PreToolUse` (antes de editar código fuente, configurable con `hooks.pre_tool_use_mode: deny | ask | off` en `.spec/config.yaml` o `--hook-mode`) -> `pre-commit` (`backend-spec check --staged`) -> CI en servidor (`backend-spec check` vía `--ci github`).
+
+| Harness | Configuración de Hook | Comando y Formato | Comportamiento `deny` |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` | `python ./hooks/spec_backlog_guard.py` (`antigravity`) | Exit `0`, stdout `{"decision": "deny", "reason": "..."}` |
+| **Claude Code** | `.claude/settings.json` | `python .spec/hooks/spec_backlog_guard.py --format claude` | Exit `0`, stdout `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "..."}}` |
+| **Cursor** | `.cursor/hooks.json` | `python .spec/hooks/spec_backlog_guard.py --format cursor` | Exit `0`, stdout `{"permission": "deny", "user_message": "...", "agent_message": "..."}` |
+| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` | `python .spec/hooks/spec_backlog_guard.py --format grok` | Exit **`2`**, razón en `stderr` (activar con `/hooks-trust`) |
 
 ---
 

@@ -13,7 +13,11 @@ from backend_spec.detector.ecosystem_detector import (
 from backend_spec.detector.version_extractor import extract_version, compute_next_milestone
 from backend_spec.validator.schema_validator import locate_framework_asset
 from backend_spec.commands.update_cmd import (
+    HARNESS_NAMES,
     _install_antigravity_hooks,
+    _install_claude_hooks,
+    _install_cursor_hooks,
+    _install_grok_hooks,
     _install_harness_skills,
     _update_github_ci_workflow,
     _update_managed_markdown,
@@ -193,7 +197,7 @@ def run_init(
 
     # Determinar qué harnesses se van a instalar
     harnesses_to_install = []
-    for h_name in ("antigravity", "cursor", "claude", "windsurf"):
+    for h_name in HARNESS_NAMES:
         if harness in ("all", h_name):
             harnesses_to_install.append(h_name)
 
@@ -302,6 +306,23 @@ paths:
                 if skills_inst:
                     print(f"[OK] Skills Cursor instaladas: {', '.join(skills_inst)}")
 
+                script_status, json_status = _install_cursor_hooks(
+                    target_dir, templates_root, harnesses_root, dry_run=False
+                )
+                if script_status in ("CREATED", "UPDATED"):
+                    print(
+                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                    )
+                if json_status == "SKIPPED_INVALID_JSON":
+                    print(
+                        "[WARN] .cursor/hooks.json contiene JSON invalido o estructura no compatible; "
+                        "omitido sin sobrescribir."
+                    )
+                elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                    print(
+                        f"[OK] Configuracion de hooks Cursor (.cursor/hooks.json): {json_status}"
+                    )
+
             elif h == "claude":
                 claude_commands = target_dir / ".claude" / "commands"
                 claude_commands.mkdir(parents=True, exist_ok=True)
@@ -318,6 +339,40 @@ paths:
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
                     print(f"[OK] Skills Claude Code instaladas: {', '.join(skills_inst)}")
+
+                script_status, json_status = _install_claude_hooks(
+                    target_dir, templates_root, harnesses_root, dry_run=False
+                )
+                if script_status in ("CREATED", "UPDATED"):
+                    print(
+                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                    )
+                if json_status == "SKIPPED_INVALID_JSON":
+                    print(
+                        "[WARN] .claude/settings.json contiene JSON invalido o estructura no compatible; "
+                        "omitido sin sobrescribir."
+                    )
+                elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                    print(
+                        f"[OK] Configuracion de hooks Claude Code (.claude/settings.json): {json_status}"
+                    )
+
+            elif h == "grok":
+                script_status, json_status = _install_grok_hooks(
+                    target_dir, templates_root, harnesses_root, dry_run=False
+                )
+                if script_status in ("CREATED", "UPDATED"):
+                    print(
+                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                    )
+                if json_status in ("CREATED", "UPDATED"):
+                    print(
+                        "[OK] Configuracion de hooks Grok Build instalada: "
+                        f".grok/hooks/backend-spec-backlog-guard.json ({json_status})"
+                    )
+                    print(
+                        "[INFO] En Grok Build ejecuta '/hooks-trust' para confiar en el hook instalado."
+                    )
 
             elif h == "windsurf":
                 windsurf_workflows = target_dir / ".windsurf" / "workflows"

@@ -117,6 +117,7 @@ IGNORED_SCAFFOLD_ENTRIES = {
     ".cursor",
     ".claude",
     ".windsurf",
+    ".grok",
     "CLAUDE.md",
     ".windsurfrules",
 }
@@ -147,6 +148,7 @@ _SCAN_SKIP_DIRS = {
     ".cursor",
     ".claude",
     ".windsurf",
+    ".grok",
     ".githooks",
 }
 

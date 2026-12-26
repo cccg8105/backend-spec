@@ -109,7 +109,14 @@ Aplica cuando corriges un defecto interno, manejo de errores o ajuste de rendimi
 
 `backend-spec` protege el flujo *spec-first* en tres momentos complementarios:
 
-1. **Capa 1 — Hook `PreToolUse` (Antigravity, `.agents/hooks.json` + `.agents/hooks/spec_backlog_guard.py`):** Antes de ejecutar `write_file`, `edit_file`, `write_to_file`, `replace_file_content` o `multi_replace_file_content` sobre código fuente, invoca `backend-spec check --guard-path <ruta>` y exige: (a) al menos un `REQ-*` activo en `docs/backlog/pending.md`, (b) que el archivo figure en sus `Fronteras y Artefactos`, y (c) que al menos un `REQ-*` coincidente tenga una `Versión Objetivo` SemVer válida (`vX.Y.Z`). Archivos de documentación o configuración (`docs/`, `.agents/`, `README.md`, etc.) se permiten sin fricción.
+1. **Capa 1 — Hook `PreToolUse` multi-harness (`.agents/hooks/spec_backlog_guard.py` y `.spec/hooks/spec_backlog_guard.py`):** Antes de editar código fuente, invoca `backend-spec check --guard-path <ruta>` y exige: (a) al menos un `REQ-*` activo en `docs/backlog/pending.md`, (b) que el archivo figure en sus `Fronteras y Artefactos`, y (c) que al menos un `REQ-*` coincidente tenga una `Versión Objetivo` SemVer válida (`vX.Y.Z`). Archivos de documentación o configuración (`docs/`, `.agents/`, `.claude/`, `.cursor/`, `.grok/`, `README.md`, etc.) se permiten sin fricción.
+
+| Harness | Archivo de Configuración | Script Invocado y Formato | Particularidades |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` (clave `backend-spec-backlog-guard`) | `python ./hooks/spec_backlog_guard.py` (`--format antigravity`) | Lee `toolCall.args`; devuelve `{"decision": "allow"|"deny"|"ask", "reason": "..."}` con exit `0`. |
+| **Claude Code** | `.claude/settings.json` (`hooks.PreToolUse`) | `python .spec/hooks/spec_backlog_guard.py --format claude` | Matcher `Edit\|Write\|MultiEdit`; lee `tool_input` y `CLAUDE_PROJECT_DIR`; devuelve `{}` en `allow` o `hookSpecificOutput` en `deny`/`ask` (exit `0`). |
+| **Cursor** | `.cursor/hooks.json` (`version: 1`, `hooks.preToolUse`) | `python .spec/hooks/spec_backlog_guard.py --format cursor` | Matcher `Edit\|Write`; devuelve `permission`, `user_message` y `agent_message` (exit `0`). |
+| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` (`hooks.PreToolUse`) | `python .spec/hooks/spec_backlog_guard.py --format grok` | Matcher `Edit\|Write`; en `deny` escribe la razón a `stderr` y sale con código **`2`**. Requiere ejecutar `/hooks-trust` en Grok Build. |
 2. **Capa 2 — Hook Git `pre-commit` (`.git/hooks/pre-commit`):** Invoca `backend-spec check --staged`:
    - Permite el commit sin fricción cuando solo modificas archivos fuera de código fuente (`docs/`, `tests/`, `.spec/`), o cuando el propio commit incluye cierre en `docs/backlog/changelog.md`.
    - Si modificas archivos de código fuente (`src/`, `app/`, `internal/`, etc.) sin que figuren en `Fronteras y Artefactos` de un `REQ-*` activo en `docs/backlog/pending.md`, bloquea el commit fantasma con código de salida `1`.
@@ -182,6 +189,7 @@ spec check --security
 | **Claude Code** | `CLAUDE.md` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-resolve` en `.claude/commands/` | Herramienta `AskUserQuestion` (2-4 decisiones con `(Recommended)` primero) |
 | **Cursor** | `.cursor/rules/backend-spec.mdc` | `/spec-bootstrap`, `/spec-grill`, `/spec-plan` en `.cursor/commands/` | Herramienta `AskQuestion` interactiva |
 | **Windsurf** | `.windsurfrules` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-execute` en `.windsurf/workflows/` | Pausa estructurada en chat (`A) (Recomendado) / B) / C)`) |
+| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` | Hook `PreToolUse` compartido vía `.spec/hooks/spec_backlog_guard.py --format grok` (activar con `/hooks-trust`) | N/A (guardrail `PreToolUse`) |
 
 ---
 
