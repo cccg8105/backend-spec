@@ -19,6 +19,11 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 ## [Unreleased]
 
 ### Added
+- Guardia `PreToolUse` de backlog y versión SemVer objetivo (defensa en profundidad de 3 capas: `PreToolUse` -> `pre-commit` -> CI):
+  - `evaluate_guard_path()` en `cli/backend_spec/commands/check_cmd.py` y flags `--guard-path` / `--hook-mode {deny,ask,off}` en `backend-spec check`, devolviendo JSON camelCase estricto (`decision` y `reason` opcional) con exit code `0`.
+  - Script agnóstico de harness `templates/.agents/hooks/spec_backlog_guard.py` (100% Python stdlib, *fail-open*) y manifiesto `harnesses/antigravity/hooks.json` bajo la clave `"backend-spec-backlog-guard"`.
+  - Instalación y fusión JSON segura en `init` y `update` para Antigravity, preservando hooks ajenos y `"enabled": false` del usuario, respetando `--dry-run` y omitiendo sin sobrescribir archivos con JSON inválido.
+  - Sección opcional `hooks.pre_tool_use_mode: "deny"` en `templates/.spec/config.yaml`, documentación actualizada en `guides/03-daily-workflow-two-speeds.md`, `guides/04-cli-harnesses-and-contracts.md` y `README.md`, y suite `cli/tests/test_pre_tool_use_hook.py`.
 - Modelo de **3 Capas** (`Living Specs` en `docs/functional/`, `docs/technical/` + `Backlog` en `docs/backlog/pending.md` + `Detalle de Cambio` inmutable en `docs/backlog/changes/<REQ-ID>.md`): nueva propiedad `references.change_spec` en `schemas/requirement.schema.json`, plantilla `_template_change_spec.md`, flag `--with-change-spec` en `backend-spec req:new`, validación estricta en `backend-spec check` para `MAJOR`/`MINOR` activos y enlaces existentes, recordatorio dual funcional/técnico en `backend-spec resolve`, regla **"Enriquecer antes de crear"** sobre `UC-*` en Full y Fast-Track (`PATCH`), y diagramas Mermaid (`flowchart LR` / `flowchart TD`) en `README.md`, `guides/03-daily-workflow-two-speeds.md`, prompts y skills (`42/42` pruebas en verde).
 - Compuerta `Pre-Resolve` de sincronización de documentación técnica (`docs/technical/*`) por iteración en prompts (`AGENTS.md`, `04_execute_requirement.md`), skill `backend-spec/SKILL.md`, guía `guides/03-daily-workflow-two-speeds.md` y recordatorio determinista en `resolve_cmd.py`.
 - Estrategia unificada de ramas y promoción (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción`) en `templates/.spec/docs/technical/deployment-strategy.md`, `templates/.spec/templates/_template_deployment.md` y guías operativas, alineada con `resolve` (integración) vs. `resolve --bump` + tag (release) y con adaptación explícita para Brownfield y monorepos.
@@ -28,9 +33,11 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 - Trazabilidad inversa `UC-* -> REQ-*` (`[WARN]` por defecto y `--strict-backlog` en `backend-spec check`), agrupación automática bajo `## Milestone vX.Y.Z` en `new_req_cmd.py`, filtrado de bloques cercados y columna `Version` ordenada por SemVer/prioridad en `sync_index_cmd.py`, y refuerzo del flujo Greenfield multi-iteración en `AGENTS.md`, `03_create_requirement.md`, skills y `guides/01-new-projects-greenfield.md` (`38/38` pruebas en verde).
 
 ### Changed
+- Migración del adaptador y skills de Google Antigravity de `.gemini/` a `.agents/` (`.agents/rules/backend-spec.md` y `.agents/skills/`), incluyendo migración automática y segura de rutas legadas en `backend-spec update` (preserva texto del usuario fuera de los marcadores gestionados y archivos ajenos en `.gemini/`, poda directorios vacíos y soporta `--dry-run`) y compatibilidad hacia atrás en listas de exclusión y detección.
 - Actualizados `agent-prompts/commands/02c_plan_deployment.md`, `guides/01-new-projects-greenfield.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md` con el flujo `backend-deploy` y `--ci github`.
 
 ### Fixed
+- Actualización de seguridad en `examples/sample-payment-api/package.json` (`zod` `^3.23.8` -> `^4.6.6`, `vitest` `^2.1.0` -> `^4.1.11`), incorporando y reemplazando `fix/sample-payment-api-dependabot`.
 - Matriz de versiones de Python en `.github/workflows/ci.yml` actualizada de `["3.9", "3.12"]` a `["3.11", "3.13"]` para resolver el fallo en runners `ubuntu-latest` (Ubuntu 26.04 sin binarios de Python 3.9 EOL) y el uso de `tomllib` (Python 3.11+) en la suite de pruebas de empaquetado.
 
 ### Planned

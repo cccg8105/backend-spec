@@ -105,12 +105,28 @@ Aplica cuando corriges un defecto interno, manejo de errores o ajuste de rendimi
 
 ---
 
-## 3. Auditoría Pre-Commit y Protección `--staged`
+## 3. Defensa en Profundidad (3 Capas: `PreToolUse` -> `pre-commit` -> CI)
 
-El hook `.git/hooks/pre-commit` invoca `backend-spec check --staged`:
-- Permite el commit sin fricción cuando solo modificas archivos fuera de código fuente (`docs/`, `tests/`, `.spec/`), o cuando el propio commit incluye cierre en `docs/backlog/changelog.md`.
-- Si modificas archivos de código fuente (`src/`, `app/`, `internal/`, etc.) sin que figuren en `Fronteras y Artefactos` de un `REQ-*` activo en `docs/backlog/pending.md`, bloquea el commit fantasma con código de salida `1`.
-- Ante una emergencia operativa real en producción existe la válvula de escape `git commit --no-verify`.
+`backend-spec` protege el flujo *spec-first* en tres momentos complementarios:
+
+1. **Capa 1 — Hook `PreToolUse` (Antigravity, `.agents/hooks.json` + `.agents/hooks/spec_backlog_guard.py`):** Antes de ejecutar `write_file`, `edit_file`, `write_to_file`, `replace_file_content` o `multi_replace_file_content` sobre código fuente, invoca `backend-spec check --guard-path <ruta>` y exige: (a) al menos un `REQ-*` activo en `docs/backlog/pending.md`, (b) que el archivo figure en sus `Fronteras y Artefactos`, y (c) que al menos un `REQ-*` coincidente tenga una `Versión Objetivo` SemVer válida (`vX.Y.Z`). Archivos de documentación o configuración (`docs/`, `.agents/`, `README.md`, etc.) se permiten sin fricción.
+2. **Capa 2 — Hook Git `pre-commit` (`.git/hooks/pre-commit`):** Invoca `backend-spec check --staged`:
+   - Permite el commit sin fricción cuando solo modificas archivos fuera de código fuente (`docs/`, `tests/`, `.spec/`), o cuando el propio commit incluye cierre en `docs/backlog/changelog.md`.
+   - Si modificas archivos de código fuente (`src/`, `app/`, `internal/`, etc.) sin que figuren en `Fronteras y Artefactos` de un `REQ-*` activo en `docs/backlog/pending.md`, bloquea el commit fantasma con código de salida `1`.
+   - Ante una emergencia operativa real en producción existe la válvula de escape `git commit --no-verify`.
+3. **Capa 3 — CI en Servidor (`.github/workflows/backend-spec-check.yml`, opt-in `--ci github`):** Revalida `backend-spec check` en cada Pull Request y push a `main`.
+
+### Configuración del Modo `PreToolUse`
+
+Por defecto el modo es **`deny`** (bloqueo directo con mensaje accionable en español). Puede ajustarse según las necesidades del equipo:
+
+- En `.spec/config.yaml`:
+  ```yaml
+  hooks:
+    pre_tool_use_mode: "deny" # deny | ask | off
+  ```
+- Por invocación puntual en CLI: `backend-spec check --guard-path <ruta> --hook-mode ask|deny|off`.
+- En `.agents/hooks.json`: añadiendo `"enabled": false` bajo `"backend-spec-backlog-guard"` (valor preservado automáticamente por `backend-spec update`).
 
 ---
 
@@ -162,7 +178,7 @@ spec check --security
 
 | Harness | Archivo de Regla Instalado | Comandos / Workflows Backend | Estrategia de Entrevista |
 | :--- | :--- | :--- | :--- |
-| **Antigravity** | `.gemini/rules/backend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` + skills en `.gemini/skills/` | `/grill-me` interactivo nativo |
+| **Antigravity** | `.agents/rules/backend-spec.md` | Slash nativos: `/grill-me`, `/plan`, `/boost`, `/goal`, `/diagnose`, `/code-review`, `/compact` + skills en `.agents/skills/` | `/grill-me` interactivo nativo |
 | **Claude Code** | `CLAUDE.md` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-resolve` en `.claude/commands/` | Herramienta `AskUserQuestion` (2-4 decisiones con `(Recommended)` primero) |
 | **Cursor** | `.cursor/rules/backend-spec.mdc` | `/spec-bootstrap`, `/spec-grill`, `/spec-plan` en `.cursor/commands/` | Herramienta `AskQuestion` interactiva |
 | **Windsurf** | `.windsurfrules` (bloque `BACKEND-SPEC`) | `/spec-bootstrap`, `/spec-grill`, `/spec-plan`, `/spec-execute` en `.windsurf/workflows/` | Pausa estructurada en chat (`A) (Recomendado) / B) / C)`) |

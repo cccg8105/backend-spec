@@ -27,3 +27,7 @@ paths:
   functional_docs: "docs/functional"
   technical_docs: "docs/technical"
   backlog: "docs/backlog"
+
+# Hooks PreToolUse (guardia de backlog antes de editar código fuente)
+hooks:
+  pre_tool_use_mode: "deny" # deny | ask | off

@@ -207,11 +207,11 @@ class TestBrownfieldAndGrill(unittest.TestCase):
         run_init(self.test_dir, harness="all")
 
         # Antigravity: backend-spec, backend-spec-bootstrap y backend-deploy, pero NO spec-grill
-        gemini_skills = self.test_dir / ".gemini" / "skills"
-        self.assertTrue((gemini_skills / "backend-spec" / "SKILL.md").exists())
-        self.assertTrue((gemini_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
-        self.assertTrue((gemini_skills / "backend-deploy" / "SKILL.md").exists())
-        self.assertFalse((gemini_skills / "spec-grill").exists())
+        agents_skills = self.test_dir / ".agents" / "skills"
+        self.assertTrue((agents_skills / "backend-spec" / "SKILL.md").exists())
+        self.assertTrue((agents_skills / "backend-spec-bootstrap" / "SKILL.md").exists())
+        self.assertTrue((agents_skills / "backend-deploy" / "SKILL.md").exists())
+        self.assertFalse((agents_skills / "spec-grill").exists())
 
         # Claude: skills (backend-spec, backend-spec-bootstrap, backend-deploy, spec-grill con AskUserQuestion) + commands
         claude_skills = self.test_dir / ".claude" / "skills"

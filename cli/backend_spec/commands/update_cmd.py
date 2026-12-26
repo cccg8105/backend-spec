@@ -1,4 +1,5 @@
 import datetime
+import json
 import os
 import re
 import shutil
@@ -15,10 +16,22 @@ from backend_spec.detector.version_extractor import compute_next_milestone, extr
 from backend_spec.validator.schema_validator import locate_framework_asset
 
 HARNESS_DETECTION_PATHS = {
-    "antigravity": [Path(".gemini/rules/backend-spec.md"), Path(".gemini/skills/backend-spec")],
+    "antigravity": [
+        Path(".agents/rules/backend-spec.md"),
+        Path(".agents/skills/backend-spec"),
+        Path(".gemini/rules/backend-spec.md"),
+        Path(".gemini/skills/backend-spec"),
+    ],
     "cursor": [Path(".cursor/rules/backend-spec.mdc"), Path(".cursor/commands")],
     "claude": [Path("CLAUDE.md"), Path(".claude/commands")],
     "windsurf": [Path(".windsurfrules"), Path(".windsurf/workflows")],
+}
+
+HARNESS_SKILLS: Dict[str, Tuple[str, ...]] = {
+    "antigravity": ("backend-spec", "backend-spec-bootstrap", "backend-deploy"),
+    "cursor": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+    "claude": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
+    "windsurf": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
 }
 
 
@@ -220,6 +233,71 @@ def _update_github_ci_workflow(
     return "SKIPPED_CUSTOM"
 
 
+def _install_antigravity_hooks(
+    target_dir: Path,
+    templates_root: Path,
+    harnesses_root: Path,
+    dry_run: bool = False,
+) -> Tuple[str, str]:
+    """Instala spec_backlog_guard.py y fusiona backend-spec-backlog-guard en .agents/hooks.json."""
+    hook_key = "backend-spec-backlog-guard"
+
+    # 1. Copiar script guardia
+    src_script = templates_root / ".agents" / "hooks" / "spec_backlog_guard.py"
+    dest_script = target_dir / ".agents" / "hooks" / "spec_backlog_guard.py"
+    if not src_script.exists():
+        script_status = "MISSING_TEMPLATE"
+    else:
+        script_status = "UPDATED" if dest_script.exists() else "CREATED"
+        if not dry_run:
+            dest_script.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_script, dest_script)
+
+    # 2. Fusionar .agents/hooks.json preservando hooks ajenos y enabled del usuario
+    src_hooks = harnesses_root / "antigravity" / "hooks.json"
+    dest_hooks = target_dir / ".agents" / "hooks.json"
+    if not src_hooks.exists():
+        return script_status, "MISSING_TEMPLATE"
+
+    src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
+    managed_entry = dict(src_data[hook_key])
+
+    if not dest_hooks.exists():
+        if not dry_run:
+            dest_hooks.parent.mkdir(parents=True, exist_ok=True)
+            dest_hooks.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return script_status, "CREATED"
+
+    try:
+        existing_data = json.loads(dest_hooks.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    if not isinstance(existing_data, dict):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    has_foreign_keys = any(k != hook_key for k in existing_data.keys())
+    merged_entry = dict(managed_entry)
+    existing_entry = existing_data.get(hook_key)
+    if isinstance(existing_entry, dict) and isinstance(existing_entry.get("enabled"), bool):
+        merged_entry["enabled"] = existing_entry["enabled"]
+
+    updated_data = dict(existing_data)
+    updated_data[hook_key] = merged_entry
+
+    if not dry_run:
+        dest_hooks.write_text(
+            json.dumps(updated_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    json_status = "MERGED_PRESERVING_USER_HOOKS" if has_foreign_keys else "UPDATED_KEY"
+    return script_status, json_status
+
+
 def _install_harness_skills(
     target_dir: Path,
     templates_root: Path,
@@ -254,23 +332,17 @@ def _install_harness_skills(
         return res
 
     dest_map = {
-        "antigravity": (target_dir / ".gemini" / "skills", ".gemini/skills"),
+        "antigravity": (target_dir / ".agents" / "skills", ".agents/skills"),
         "cursor": (target_dir / ".cursor" / "skills", ".cursor/skills"),
         "claude": (target_dir / ".claude" / "skills", ".claude/skills"),
         "windsurf": (target_dir / ".windsurf" / "skills", ".windsurf/skills"),
     }
-    skills_by_harness = {
-        "antigravity": ("backend-spec", "backend-spec-bootstrap", "backend-deploy"),
-        "cursor": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-        "claude": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-        "windsurf": ("backend-spec", "backend-spec-bootstrap", "backend-deploy", "spec-grill"),
-    }
 
-    if harness not in dest_map:
+    if harness not in dest_map or harness not in HARNESS_SKILLS:
         return installed_items
 
     skills_dest, rel_prefix = dest_map[harness]
-    for sk in skills_by_harness[harness]:
+    for sk in HARNESS_SKILLS[harness]:
         src_file = skills_src / sk / "SKILL.md"
         if src_file.exists():
             dest_file = skills_dest / sk / "SKILL.md"
@@ -280,6 +352,117 @@ def _install_harness_skills(
             installed_items.append(f"{rel_prefix}/{sk}/SKILL.md")
 
     return installed_items
+
+
+def _migrate_legacy_antigravity_paths(
+    target_dir: Path, managed_skills: Tuple[str, ...], dry_run: bool = False
+) -> List[str]:
+    """Elimina artefactos gestionados legados en .gemini/ tras migrar a .agents/, preservando archivos ajenos."""
+    logs: List[str] = []
+    prefix = "[DRY-RUN] " if dry_run else ""
+    gemini_dir = target_dir / ".gemini"
+    legacy_rules_dir = gemini_dir / "rules"
+    legacy_rule = legacy_rules_dir / "backend-spec.md"
+    new_rule = target_dir / ".agents" / "rules" / "backend-spec.md"
+    legacy_skills_dir = gemini_dir / "skills"
+    legacy_hooks_dir = gemini_dir / "hooks"
+    legacy_guard_script = legacy_hooks_dir / "spec_backlog_guard.py"
+    legacy_hooks_json = gemini_dir / "hooks.json"
+    managed_hook_key = "backend-spec-backlog-guard"
+
+    def _is_managed_only_hooks_json(path: Path) -> bool:
+        if not path.is_file():
+            return False
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return False
+        return isinstance(data, dict) and list(data.keys()) == [managed_hook_key]
+
+    if legacy_rule.is_file():
+        if not new_rule.exists() and not dry_run:
+            new_rule.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(legacy_rule, new_rule)
+            logs.append(
+                "[OK] Migrado adaptador Antigravity legado: "
+                ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+            )
+        if dry_run:
+            logs.append(
+                f"[OK] {prefix}Eliminaría regla legada: .gemini/rules/backend-spec.md"
+            )
+        else:
+            legacy_rule.unlink()
+            logs.append("[OK] Eliminada regla legada: .gemini/rules/backend-spec.md")
+
+    for sk in managed_skills:
+        legacy_sk_dir = legacy_skills_dir / sk
+        if legacy_sk_dir.exists() and legacy_sk_dir.is_dir():
+            rel = f".gemini/skills/{sk}"
+            if dry_run:
+                logs.append(f"[OK] {prefix}Eliminaría skill legada: {rel}")
+            else:
+                shutil.rmtree(legacy_sk_dir)
+                logs.append(f"[OK] Eliminada skill legada: {rel}")
+
+    if legacy_guard_script.is_file():
+        if dry_run:
+            logs.append(
+                f"[OK] {prefix}Eliminaría hook legado: .gemini/hooks/spec_backlog_guard.py"
+            )
+        else:
+            legacy_guard_script.unlink()
+            logs.append("[OK] Eliminado hook legado: .gemini/hooks/spec_backlog_guard.py")
+
+    remove_legacy_hooks_json = _is_managed_only_hooks_json(legacy_hooks_json)
+    if remove_legacy_hooks_json:
+        if dry_run:
+            logs.append(
+                f"[OK] {prefix}Eliminaría configuración de hooks legada: .gemini/hooks.json"
+            )
+        else:
+            legacy_hooks_json.unlink()
+            logs.append("[OK] Eliminada configuración de hooks legada: .gemini/hooks.json")
+
+    for dir_path in (legacy_rules_dir, legacy_skills_dir, legacy_hooks_dir, gemini_dir):
+        if not dir_path.exists() or not dir_path.is_dir():
+            continue
+        rel_dir = dir_path.relative_to(target_dir).as_posix()
+        if dry_run:
+            entries = list(dir_path.iterdir())
+            if dir_path == legacy_rules_dir:
+                remaining = [e for e in entries if e.name != "backend-spec.md"]
+            elif dir_path == legacy_skills_dir:
+                remaining = [e for e in entries if e.name not in managed_skills]
+            elif dir_path == legacy_hooks_dir:
+                remaining = [e for e in entries if e.name != "spec_backlog_guard.py"]
+            else:
+                remaining = []
+                for e in entries:
+                    if e == legacy_rules_dir and e.is_dir():
+                        if any(sub.name != "backend-spec.md" for sub in e.iterdir()):
+                            remaining.append(e)
+                    elif e == legacy_skills_dir and e.is_dir():
+                        if any(sub.name not in managed_skills for sub in e.iterdir()):
+                            remaining.append(e)
+                    elif e == legacy_hooks_dir and e.is_dir():
+                        if any(sub.name != "spec_backlog_guard.py" for sub in e.iterdir()):
+                            remaining.append(e)
+                    elif e == legacy_hooks_json and remove_legacy_hooks_json:
+                        continue
+                    else:
+                        remaining.append(e)
+            if not remaining:
+                logs.append(f"[OK] {prefix}Podaría directorio legado vacío: {rel_dir}")
+        else:
+            try:
+                if not any(dir_path.iterdir()):
+                    dir_path.rmdir()
+                    logs.append(f"[OK] Podado directorio legado vacío: {rel_dir}")
+            except OSError:
+                pass
+
+    return logs
 
 
 def _migrate_legacy_docs_and_config(
@@ -659,14 +842,52 @@ def run_update(
     # 5. Actualizar Harnesses preservando reglas del usuario e instalando skills
     for h in installed_harnesses:
         if h == "antigravity":
-            dest_rule = target_dir / ".gemini" / "rules" / "backend-spec.md"
+            legacy_rule = target_dir / ".gemini" / "rules" / "backend-spec.md"
+            dest_rule = target_dir / ".agents" / "rules" / "backend-spec.md"
+            if legacy_rule.is_file() and not dest_rule.exists():
+                if not dry_run:
+                    dest_rule.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(legacy_rule, dest_rule)
+                    print(
+                        "[OK] Migrado adaptador Antigravity legado: "
+                        ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+                    )
+                else:
+                    print(
+                        f"[OK] {prefix}Migraría adaptador Antigravity legado: "
+                        ".gemini/rules/backend-spec.md -> .agents/rules/backend-spec.md"
+                    )
+
             src_rule = harnesses_root / "antigravity" / "rules" / "backend-spec.md"
             res = _update_managed_markdown(dest_rule, src_rule, dry_run=dry_run)
-            print(f"[OK] {prefix}Adaptador Antigravity (.gemini/rules/backend-spec.md): {res}")
+            print(f"[OK] {prefix}Adaptador Antigravity (.agents/rules/backend-spec.md): {res}")
 
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
                 print(f"[OK] {prefix}Skills Antigravity instaladas: {', '.join(skills_inst)}")
+
+            script_status, json_status = _install_antigravity_hooks(
+                target_dir, templates_root, harnesses_root, dry_run=dry_run
+            )
+            if script_status in ("CREATED", "UPDATED"):
+                print(
+                    f"[OK] {prefix}Hook guardia Antigravity (.agents/hooks/spec_backlog_guard.py): {script_status}"
+                )
+            if json_status == "SKIPPED_INVALID_JSON":
+                print(
+                    f"[WARN] {prefix}.agents/hooks.json contiene JSON invalido o no es un objeto; "
+                    "omitido sin sobrescribir."
+                )
+            elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                print(
+                    f"[OK] {prefix}Configuracion de hooks Antigravity (.agents/hooks.json): {json_status}"
+                )
+
+            mig_logs = _migrate_legacy_antigravity_paths(
+                target_dir, HARNESS_SKILLS["antigravity"], dry_run=dry_run
+            )
+            for log_msg in mig_logs:
+                print(log_msg)
 
         elif h == "cursor":
             dest_rule = target_dir / ".cursor" / "rules" / "backend-spec.mdc"
