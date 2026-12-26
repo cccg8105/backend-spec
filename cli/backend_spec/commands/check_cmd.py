@@ -3,7 +3,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from backend_spec import __version__
 from backend_spec.validator.schema_validator import (
@@ -38,6 +38,8 @@ EXPECTED_TECHNICAL_DOCS = (
     "tech-stack.md",
     "deployment-strategy.md",
 )
+SEMVER_TARGET_RE = re.compile(r"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
+VALID_HOOK_MODES = ("deny", "ask", "off")
 
 
 def _check_markdown_links(md_file: Path, errors: List[str]):
@@ -69,6 +71,159 @@ def _is_source_code_path(rel_posix: str) -> bool:
         # Archivos sueltos de configuración en la raíz (ej. setup.py, vite.config.ts)
         return False
     return p.suffix.lower() in SOURCE_EXTENSIONS
+
+
+def _read_pre_tool_use_mode(project_root: Path) -> str:
+    cfg_file = project_root / ".spec" / "config.yaml"
+    if not cfg_file.is_file():
+        return "deny"
+    try:
+        raw = cfg_file.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return "deny"
+
+    block_match = re.search(
+        r"^hooks:\s*(?:#[^\r\n]*)?\r?\n((?:[ \t]+[^\r\n]*\r?\n?)*)",
+        raw,
+        re.MULTILINE,
+    )
+    if not block_match:
+        return "deny"
+
+    mode_match = re.search(
+        r"^[ \t]+pre_tool_use_mode:\s*([^\r\n#]+)",
+        block_match.group(1),
+        re.MULTILINE,
+    )
+    if not mode_match:
+        return "deny"
+
+    mode = mode_match.group(1).strip().strip("\"'").lower()
+    return mode if mode in VALID_HOOK_MODES else "deny"
+
+
+def _normalize_guard_path(project_root: Path, raw_path: str) -> Optional[str]:
+    cleaned = (raw_path or "").strip()
+    if not cleaned:
+        return None
+    root_resolved = project_root.resolve()
+    candidate = Path(cleaned)
+    try:
+        if candidate.is_absolute():
+            rel = candidate.resolve().relative_to(root_resolved)
+        else:
+            rel_str = cleaned.replace("\\", "/")
+            rel = (root_resolved / rel_str).resolve().relative_to(root_resolved)
+    except ValueError:
+        return None
+    rel_posix = rel.as_posix()
+    while rel_posix.startswith("./"):
+        rel_posix = rel_posix[2:]
+    if not rel_posix or rel_posix == ".":
+        return None
+    return rel_posix
+
+
+def _is_valid_semver_target(value: str) -> bool:
+    cleaned = (value or "").strip().strip("` ").strip()
+    if not cleaned:
+        return False
+    return bool(SEMVER_TARGET_RE.match(cleaned))
+
+
+def _parse_active_requirements(pending_file: Path) -> List[Dict[str, Any]]:
+    content = re.sub(
+        r"```.*?```", "", pending_file.read_text(encoding="utf-8"), flags=re.DOTALL
+    )
+    raw_blocks = re.findall(
+        r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+        content,
+        re.DOTALL,
+    )
+    return [extract_requirement_data(block) for block in raw_blocks]
+
+
+def evaluate_guard_path(
+    project_root: Path,
+    raw_path: str,
+    hook_mode: Optional[str] = None,
+) -> Dict[str, str]:
+    """Evalua si un archivo puede editarse segun backlog activo y devuelve JSON camelCase."""
+    project_root = Path(project_root).resolve()
+
+    if hook_mode is not None:
+        mode = hook_mode.strip().lower()
+        if mode not in VALID_HOOK_MODES:
+            mode = "deny"
+    else:
+        mode = _read_pre_tool_use_mode(project_root)
+
+    if mode == "off":
+        return {"decision": "allow"}
+
+    rel_posix = _normalize_guard_path(project_root, raw_path)
+    if not rel_posix:
+        return {"decision": "allow"}
+
+    if not _is_source_code_path(rel_posix):
+        return {"decision": "allow"}
+
+    pending_file = project_root / "docs" / "backlog" / "pending.md"
+    active_reqs: List[Dict[str, Any]] = []
+    if pending_file.is_file():
+        active_reqs = _parse_active_requirements(pending_file)
+
+    if not active_reqs:
+        return {
+            "decision": mode,
+            "reason": (
+                f"Bloqueado por backend-spec: intentas editar '{rel_posix}' sin ningun "
+                "requerimiento activo (REQ-*) en docs/backlog/pending.md. "
+                "Registra primero un requerimiento Fast-Track con: "
+                "backend-spec req:new \"<descripcion>\" --domain <DOM> --impact PATCH --version vX.Y.Z "
+                "(o usa el flujo completo MAJOR/MINOR con caso de uso y --with-change-spec)."
+            ),
+        }
+
+    matching_reqs: List[Dict[str, Any]] = []
+    for req in active_reqs:
+        artifacts = {
+            re.sub(r"^(?:\./)+", "", art["path"].replace("\\", "/"))
+            for art in req.get("boundaries", {}).get("artifacts", [])
+        }
+        if rel_posix in artifacts:
+            matching_reqs.append(req)
+
+    if not matching_reqs:
+        active_ids = ", ".join(r.get("id") or "REQ-UNKNOWN" for r in active_reqs)
+        return {
+            "decision": mode,
+            "reason": (
+                f"Bloqueado por backend-spec: '{rel_posix}' no figura en 'Fronteras y Artefactos' "
+                f"de ningun REQ-* activo ({active_ids}). "
+                f"Agrega '{rel_posix}' a las fronteras de un REQ-* activo o crea uno nuevo con: "
+                "backend-spec req:new \"<descripcion>\" --domain <DOM> --impact PATCH --version vX.Y.Z."
+            ),
+        }
+
+    valid_version_reqs = [
+        r for r in matching_reqs if _is_valid_semver_target(str(r.get("target_version") or ""))
+    ]
+    if not valid_version_reqs:
+        details = ", ".join(
+            f"{r.get('id') or 'REQ-UNKNOWN'} ('{str(r.get('target_version') or '').strip() or 'vacio'}')"
+            for r in matching_reqs
+        )
+        return {
+            "decision": mode,
+            "reason": (
+                f"Bloqueado por backend-spec: el requerimiento que cubre '{rel_posix}' no tiene "
+                f"una 'Versión Objetivo' SemVer valida ({details}). "
+                "Asigna una version SemVer valida (ej. v0.2.0) en docs/backlog/pending.md antes de editar codigo fuente."
+            ),
+        }
+
+    return {"decision": "allow"}
 
 
 def _verify_staged_commits(
@@ -363,19 +518,11 @@ def run_check(
     if not pending_file.exists():
         errors.append("Falta el archivo obligatorio docs/backlog/pending.md")
     else:
-        content = re.sub(
-            r"```.*?```", "", pending_file.read_text(encoding="utf-8"), flags=re.DOTALL
-        )
-        raw_blocks = re.findall(
-            r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-            content,
-            re.DOTALL,
-        )
-        print(f"[OK] Requerimientos activos analizados en backlog: {len(raw_blocks)}")
-        has_active_reqs = len(raw_blocks) > 0
+        parsed_reqs = _parse_active_requirements(pending_file)
+        print(f"[OK] Requerimientos activos analizados en backlog: {len(parsed_reqs)}")
+        has_active_reqs = len(parsed_reqs) > 0
 
-        for block in raw_blocks:
-            req_data = extract_requirement_data(block)
+        for req_data in parsed_reqs:
             req_id = req_data["id"] or "REQ-UNKNOWN"
 
             if req_schema:

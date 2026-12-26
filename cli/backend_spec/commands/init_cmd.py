@@ -13,6 +13,7 @@ from backend_spec.detector.ecosystem_detector import (
 from backend_spec.detector.version_extractor import extract_version, compute_next_milestone
 from backend_spec.validator.schema_validator import locate_framework_asset
 from backend_spec.commands.update_cmd import (
+    _install_antigravity_hooks,
     _install_harness_skills,
     _update_github_ci_workflow,
     _update_managed_markdown,
@@ -225,6 +226,9 @@ domains:
 
 {harnesses_yaml}
 
+hooks:
+  pre_tool_use_mode: "deny"
+
 paths:
   functional_docs: "docs/functional"
   technical_docs: "docs/technical"
@@ -261,6 +265,23 @@ paths:
                 skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=False)
                 if skills_inst:
                     print(f"[OK] Skills Antigravity instaladas: {', '.join(skills_inst)}")
+
+                script_status, json_status = _install_antigravity_hooks(
+                    target_dir, templates_root, harnesses_root, dry_run=False
+                )
+                if script_status in ("CREATED", "UPDATED"):
+                    print(
+                        f"[OK] Hook guardia Antigravity instalado: .agents/hooks/spec_backlog_guard.py ({script_status})"
+                    )
+                if json_status == "SKIPPED_INVALID_JSON":
+                    print(
+                        "[WARN] .agents/hooks.json contiene JSON invalido o no es un objeto; "
+                        "omitido sin sobrescribir."
+                    )
+                elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                    print(
+                        f"[OK] Configuracion de hooks Antigravity (.agents/hooks.json): {json_status}"
+                    )
 
             elif h == "cursor":
                 cursor_rules = target_dir / ".cursor" / "rules"

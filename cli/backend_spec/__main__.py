@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -9,7 +10,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from backend_spec import __version__
 from backend_spec.commands.bootstrap_cmd import run_bootstrap
-from backend_spec.commands.check_cmd import run_check
+from backend_spec.commands.check_cmd import evaluate_guard_path, run_check
 from backend_spec.commands.init_cmd import run_init
 from backend_spec.commands.new_req_cmd import run_new_req
 from backend_spec.commands.resolve_cmd import run_resolve
@@ -173,6 +174,19 @@ def main():
         action="store_true",
         help="Falla con error si existen casos de uso UC-*.md sin requerimiento REQ-* vinculado",
     )
+    check_parser.add_argument(
+        "--guard-path",
+        dest="guard_path",
+        default=None,
+        help="Evalúa si una ruta puede editarse según backlog activo y devuelve JSON para hooks PreToolUse",
+    )
+    check_parser.add_argument(
+        "--hook-mode",
+        dest="hook_mode",
+        choices=("deny", "ask", "off"),
+        default=None,
+        help="Sobrescribe hooks.pre_tool_use_mode de .spec/config.yaml al usar --guard-path",
+    )
     check_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
     # Command: sync
@@ -244,6 +258,14 @@ def main():
         if not req_id:
             sys.exit(1)
     elif args.command == "check":
+        if args.guard_path is not None:
+            result = evaluate_guard_path(
+                project_root=project_dir,
+                raw_path=args.guard_path,
+                hook_mode=args.hook_mode,
+            )
+            print(json.dumps(result, ensure_ascii=False))
+            sys.exit(0)
         success = run_check(
             project_root=project_dir,
             check_staged=args.staged,
