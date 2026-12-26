@@ -15,6 +15,8 @@ from backend_spec.detector.ecosystem_detector import detect_ecosystem, ECOSYSTEM
 from backend_spec.detector.version_extractor import compute_next_milestone, extract_version
 from backend_spec.validator.schema_validator import locate_framework_asset
 
+HARNESS_NAMES: Tuple[str, ...] = ("antigravity", "cursor", "claude", "windsurf", "grok")
+
 HARNESS_DETECTION_PATHS = {
     "antigravity": [
         Path(".agents/rules/backend-spec.md"),
@@ -25,6 +27,7 @@ HARNESS_DETECTION_PATHS = {
     "cursor": [Path(".cursor/rules/backend-spec.mdc"), Path(".cursor/commands")],
     "claude": [Path("CLAUDE.md"), Path(".claude/commands")],
     "windsurf": [Path(".windsurfrules"), Path(".windsurf/workflows")],
+    "grok": [Path(".grok/hooks/backend-spec-backlog-guard.json")],
 }
 
 HARNESS_SKILLS: Dict[str, Tuple[str, ...]] = {
@@ -295,6 +298,231 @@ def _install_antigravity_hooks(
         )
 
     json_status = "MERGED_PRESERVING_USER_HOOKS" if has_foreign_keys else "UPDATED_KEY"
+    return script_status, json_status
+
+
+def _install_shared_guard_script(
+    target_dir: Path,
+    templates_root: Path,
+    dry_run: bool = False,
+) -> str:
+    """Copia el script guardia compartido en .spec/hooks/spec_backlog_guard.py."""
+    src_script = templates_root / ".spec" / "hooks" / "spec_backlog_guard.py"
+    dest_script = target_dir / ".spec" / "hooks" / "spec_backlog_guard.py"
+    if not src_script.exists():
+        return "MISSING_TEMPLATE"
+    script_status = "UPDATED" if dest_script.exists() else "CREATED"
+    if not dry_run:
+        dest_script.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_script, dest_script)
+    return script_status
+
+
+def _is_managed_claude_pre_tool_use_entry(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    inner_hooks = entry.get("hooks")
+    if not isinstance(inner_hooks, list):
+        return False
+    for item in inner_hooks:
+        if isinstance(item, dict) and "spec_backlog_guard.py" in str(item.get("command", "")):
+            return True
+    return False
+
+
+def _install_claude_hooks(
+    target_dir: Path,
+    templates_root: Path,
+    harnesses_root: Path,
+    dry_run: bool = False,
+) -> Tuple[str, str]:
+    """Instala el guardia compartido y fusiona PreToolUse en .claude/settings.json."""
+    script_status = _install_shared_guard_script(target_dir, templates_root, dry_run=dry_run)
+
+    src_hooks = harnesses_root / "claude" / "settings.hooks.json"
+    dest_settings = target_dir / ".claude" / "settings.json"
+    if not src_hooks.exists():
+        return script_status, "MISSING_TEMPLATE"
+
+    src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
+    managed_entry = dict(src_data["hooks"]["PreToolUse"][0])
+
+    if not dest_settings.exists():
+        if not dry_run:
+            dest_settings.parent.mkdir(parents=True, exist_ok=True)
+            dest_settings.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return script_status, "CREATED"
+
+    try:
+        existing_data = json.loads(dest_settings.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    if not isinstance(existing_data, dict):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    existing_hooks = existing_data.get("hooks")
+    if existing_hooks is None:
+        hooks_dict: Dict[str, Any] = {}
+    elif isinstance(existing_hooks, dict):
+        hooks_dict = dict(existing_hooks)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    existing_ptu = hooks_dict.get("PreToolUse")
+    if existing_ptu is None:
+        ptu_list: List[Any] = []
+    elif isinstance(existing_ptu, list):
+        ptu_list = list(existing_ptu)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    new_ptu: List[Any] = []
+    replaced = False
+    has_foreign = any(k != "hooks" for k in existing_data.keys()) or any(
+        k != "PreToolUse" for k in hooks_dict.keys()
+    )
+    for entry in ptu_list:
+        if _is_managed_claude_pre_tool_use_entry(entry):
+            if not replaced:
+                new_ptu.append(managed_entry)
+                replaced = True
+        else:
+            has_foreign = True
+            new_ptu.append(entry)
+
+    if not replaced:
+        new_ptu.append(managed_entry)
+
+    hooks_dict["PreToolUse"] = new_ptu
+    updated_data = dict(existing_data)
+    updated_data["hooks"] = hooks_dict
+
+    if not dry_run:
+        dest_settings.parent.mkdir(parents=True, exist_ok=True)
+        dest_settings.write_text(
+            json.dumps(updated_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    return script_status, "MERGED_PRESERVING_USER_HOOKS" if has_foreign else "UPDATED_KEY"
+
+
+def _is_managed_cursor_pre_tool_use_entry(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    return "spec_backlog_guard.py" in str(entry.get("command", ""))
+
+
+def _install_cursor_hooks(
+    target_dir: Path,
+    templates_root: Path,
+    harnesses_root: Path,
+    dry_run: bool = False,
+) -> Tuple[str, str]:
+    """Instala el guardia compartido y fusiona preToolUse en .cursor/hooks.json."""
+    script_status = _install_shared_guard_script(target_dir, templates_root, dry_run=dry_run)
+
+    src_hooks = harnesses_root / "cursor" / "hooks.json"
+    dest_hooks = target_dir / ".cursor" / "hooks.json"
+    if not src_hooks.exists():
+        return script_status, "MISSING_TEMPLATE"
+
+    src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
+    managed_entry = dict(src_data["hooks"]["preToolUse"][0])
+
+    if not dest_hooks.exists():
+        if not dry_run:
+            dest_hooks.parent.mkdir(parents=True, exist_ok=True)
+            dest_hooks.write_text(
+                json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        return script_status, "CREATED"
+
+    try:
+        existing_data = json.loads(dest_hooks.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    if not isinstance(existing_data, dict):
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    existing_hooks = existing_data.get("hooks")
+    if existing_hooks is None:
+        hooks_dict: Dict[str, Any] = {}
+    elif isinstance(existing_hooks, dict):
+        hooks_dict = dict(existing_hooks)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    existing_ptu = hooks_dict.get("preToolUse")
+    if existing_ptu is None:
+        ptu_list: List[Any] = []
+    elif isinstance(existing_ptu, list):
+        ptu_list = list(existing_ptu)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
+
+    new_ptu: List[Any] = []
+    replaced = False
+    has_foreign = any(k not in ("version", "hooks") for k in existing_data.keys()) or any(
+        k != "preToolUse" for k in hooks_dict.keys()
+    )
+    for entry in ptu_list:
+        if _is_managed_cursor_pre_tool_use_entry(entry):
+            if not replaced:
+                new_ptu.append(managed_entry)
+                replaced = True
+        else:
+            has_foreign = True
+            new_ptu.append(entry)
+
+    if not replaced:
+        new_ptu.append(managed_entry)
+
+    hooks_dict["preToolUse"] = new_ptu
+    updated_data = dict(existing_data)
+    updated_data.setdefault("version", 1)
+    updated_data["hooks"] = hooks_dict
+
+    if not dry_run:
+        dest_hooks.parent.mkdir(parents=True, exist_ok=True)
+        dest_hooks.write_text(
+            json.dumps(updated_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
+    return script_status, "MERGED_PRESERVING_USER_HOOKS" if has_foreign else "UPDATED_KEY"
+
+
+def _install_grok_hooks(
+    target_dir: Path,
+    templates_root: Path,
+    harnesses_root: Path,
+    dry_run: bool = False,
+) -> Tuple[str, str]:
+    """Instala el guardia compartido y el archivo dedicado .grok/hooks/backend-spec-backlog-guard.json."""
+    script_status = _install_shared_guard_script(target_dir, templates_root, dry_run=dry_run)
+
+    src_hooks = harnesses_root / "grok" / "hooks.json"
+    dest_hooks = target_dir / ".grok" / "hooks" / "backend-spec-backlog-guard.json"
+    if not src_hooks.exists():
+        return script_status, "MISSING_TEMPLATE"
+
+    src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
+    json_status = "UPDATED" if dest_hooks.exists() else "CREATED"
+
+    if not dry_run:
+        dest_hooks.parent.mkdir(parents=True, exist_ok=True)
+        dest_hooks.write_text(
+            json.dumps(src_data, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
     return script_status, json_status
 
 
@@ -792,10 +1020,10 @@ def run_update(
     installed_harnesses = _detect_installed_harnesses(target_dir)
     if harness:
         if harness == "all":
-            for h in ("antigravity", "cursor", "claude", "windsurf"):
+            for h in HARNESS_NAMES:
                 if h not in installed_harnesses:
                     installed_harnesses.append(h)
-        elif harness in ("antigravity", "cursor", "claude", "windsurf"):
+        elif harness in HARNESS_NAMES:
             if harness not in installed_harnesses:
                 installed_harnesses.append(harness)
 
@@ -909,6 +1137,23 @@ def run_update(
             if skills_inst:
                 print(f"[OK] {prefix}Skills Cursor instaladas: {', '.join(skills_inst)}")
 
+            script_status, json_status = _install_cursor_hooks(
+                target_dir, templates_root, harnesses_root, dry_run=dry_run
+            )
+            if script_status in ("CREATED", "UPDATED"):
+                print(
+                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                )
+            if json_status == "SKIPPED_INVALID_JSON":
+                print(
+                    f"[WARN] {prefix}.cursor/hooks.json contiene JSON invalido o estructura no compatible; "
+                    "omitido sin sobrescribir."
+                )
+            elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                print(
+                    f"[OK] {prefix}Configuracion de hooks Cursor (.cursor/hooks.json): {json_status}"
+                )
+
         elif h == "claude":
             dest_rule = target_dir / "CLAUDE.md"
             src_rule = harnesses_root / "claude" / "CLAUDE.md"
@@ -928,6 +1173,40 @@ def run_update(
             skills_inst = _install_harness_skills(target_dir, templates_root, harnesses_root, h, dry_run=dry_run)
             if skills_inst:
                 print(f"[OK] {prefix}Skills Claude Code instaladas: {', '.join(skills_inst)}")
+
+            script_status, json_status = _install_claude_hooks(
+                target_dir, templates_root, harnesses_root, dry_run=dry_run
+            )
+            if script_status in ("CREATED", "UPDATED"):
+                print(
+                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                )
+            if json_status == "SKIPPED_INVALID_JSON":
+                print(
+                    f"[WARN] {prefix}.claude/settings.json contiene JSON invalido o estructura no compatible; "
+                    "omitido sin sobrescribir."
+                )
+            elif json_status in ("CREATED", "UPDATED_KEY", "MERGED_PRESERVING_USER_HOOKS"):
+                print(
+                    f"[OK] {prefix}Configuracion de hooks Claude Code (.claude/settings.json): {json_status}"
+                )
+
+        elif h == "grok":
+            script_status, json_status = _install_grok_hooks(
+                target_dir, templates_root, harnesses_root, dry_run=dry_run
+            )
+            if script_status in ("CREATED", "UPDATED"):
+                print(
+                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                )
+            if json_status in ("CREATED", "UPDATED"):
+                print(
+                    f"[OK] {prefix}Configuracion de hooks Grok Build "
+                    f"(.grok/hooks/backend-spec-backlog-guard.json): {json_status}"
+                )
+                print(
+                    f"[INFO] {prefix}En Grok Build ejecuta '/hooks-trust' para confiar en el hook instalado."
+                )
 
         elif h == "windsurf":
             dest_rule = target_dir / ".windsurfrules"

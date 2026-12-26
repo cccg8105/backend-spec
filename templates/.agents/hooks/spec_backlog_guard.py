@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Guardia PreToolUse agnostico de harness para validar backlog activo antes de editar codigo fuente."""
 
+import argparse
 import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -16,27 +17,107 @@ if hasattr(sys.stderr, "reconfigure"):
 
 PATH_ARG_KEYS = ("Path", "TargetFile", "file_path", "path", "target_file")
 VALID_DECISIONS = ("allow", "deny", "ask")
+VALID_FORMATS = ("antigravity", "claude", "cursor", "grok")
 
 
-def _emit(payload: Dict[str, str]) -> None:
+def _parse_format(argv: List[str]) -> str:
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--format", dest="fmt", choices=VALID_FORMATS, default="antigravity")
+    try:
+        args, _ = parser.parse_known_args(argv)
+        return args.fmt
+    except SystemExit:
+        return "antigravity"
+
+
+def _emit_json(payload: Dict[str, Any]) -> None:
     print(json.dumps(payload, ensure_ascii=False))
 
 
-def _allow() -> None:
-    _emit({"decision": "allow"})
+def _format_response(fmt: str, decision: str, reason: str = "") -> Tuple[int, Optional[Dict[str, Any]], str]:
+    """Traduce una decision canonica al protocolo esperado por el harness.
+
+    Retorna (exit_code, stdout_json_or_none, stderr_text).
+    """
+    if decision not in VALID_DECISIONS:
+        decision = "allow"
+    clean_reason = reason.strip() if isinstance(reason, str) else ""
+
+    if fmt == "claude":
+        if decision == "allow":
+            return 0, {}, ""
+        return (
+            0,
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "PreToolUse",
+                    "permissionDecision": decision,
+                    "permissionDecisionReason": clean_reason,
+                }
+            },
+            "",
+        )
+
+    if fmt == "cursor":
+        if decision == "allow":
+            return 0, {"permission": "allow"}, ""
+        return (
+            0,
+            {
+                "permission": decision,
+                "user_message": clean_reason,
+                "agent_message": clean_reason,
+            },
+            "",
+        )
+
+    if fmt == "grok":
+        if decision == "allow":
+            return 0, {"decision": "allow"}, ""
+        if decision == "deny":
+            return 2, None, clean_reason
+        out_grok: Dict[str, Any] = {"decision": "ask"}
+        if clean_reason:
+            out_grok["reason"] = clean_reason
+        return 0, out_grok, ""
+
+    # Default: antigravity
+    out: Dict[str, Any] = {"decision": decision}
+    if decision != "allow" and clean_reason:
+        out["reason"] = clean_reason
+    return 0, out, ""
+
+
+def _emit_allow(fmt: str) -> int:
+    code, payload, err_text = _format_response(fmt, "allow")
+    if payload is not None:
+        _emit_json(payload)
+    if err_text:
+        print(err_text, file=sys.stderr)
+    return code
+
+
+def _extract_path_from_mapping(mapping: Any) -> Optional[str]:
+    if not isinstance(mapping, dict):
+        return None
+    for key in PATH_ARG_KEYS:
+        val = mapping.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return None
 
 
 def _extract_target_path(payload: Dict[str, Any]) -> Optional[str]:
     tool_call = payload.get("toolCall")
-    if not isinstance(tool_call, dict):
-        return None
-    args = tool_call.get("args")
-    if not isinstance(args, dict):
-        return None
-    for key in PATH_ARG_KEYS:
-        val = args.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
+    if isinstance(tool_call, dict):
+        found = _extract_path_from_mapping(tool_call.get("args"))
+        if found:
+            return found
+
+    found = _extract_path_from_mapping(payload.get("tool_input"))
+    if found:
+        return found
+
     return None
 
 
@@ -51,6 +132,10 @@ def _resolve_project_root(payload: Dict[str, Any]) -> Optional[Path]:
         first_ws = ws_paths[0]
         if isinstance(first_ws, str) and first_ws.strip():
             candidates.append(Path(first_ws.strip()))
+
+    claude_dir = os.environ.get("CLAUDE_PROJECT_DIR")
+    if isinstance(claude_dir, str) and claude_dir.strip():
+        candidates.append(Path(claude_dir.strip()))
 
     candidates.append(Path(os.getcwd()))
 
@@ -93,31 +178,27 @@ def _resolve_cli_command(project_root: Path, target_path: str) -> Optional[List[
 
 
 def main() -> int:
+    fmt = _parse_format(sys.argv[1:])
     try:
         raw_input = sys.stdin.read()
         if not raw_input or not raw_input.strip():
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         payload = json.loads(raw_input)
         if not isinstance(payload, dict):
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         target_path = _extract_target_path(payload)
         if not target_path:
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         project_root = _resolve_project_root(payload)
         if project_root is None:
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         cmd = _resolve_cli_command(project_root, target_path)
         if cmd is None:
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         env = os.environ.copy()
         env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -132,30 +213,29 @@ def main() -> int:
             timeout=8,
         )
         if proc.returncode != 0 or not proc.stdout or not proc.stdout.strip():
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         parsed = json.loads(proc.stdout)
         if not isinstance(parsed, dict):
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
         decision = parsed.get("decision")
         if decision not in VALID_DECISIONS:
-            _allow()
-            return 0
+            return _emit_allow(fmt)
 
-        out: Dict[str, str] = {"decision": decision}
-        if decision != "allow":
-            reason = parsed.get("reason")
-            if isinstance(reason, str) and reason.strip():
-                out["reason"] = reason.strip()
-
-        _emit(out)
-        return 0
+        reason = parsed.get("reason")
+        code, out_payload, err_text = _format_response(
+            fmt,
+            decision,
+            reason if isinstance(reason, str) else "",
+        )
+        if out_payload is not None:
+            _emit_json(out_payload)
+        if err_text:
+            print(err_text, file=sys.stderr)
+        return code
     except Exception:
-        _allow()
-        return 0
+        return _emit_allow(fmt)
 
 
 if __name__ == "__main__":

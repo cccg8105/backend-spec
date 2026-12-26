@@ -66,6 +66,7 @@ SKIP_DIRS = {
     ".cursor",
     ".claude",
     ".windsurf",
+    ".grok",
 }
 
 

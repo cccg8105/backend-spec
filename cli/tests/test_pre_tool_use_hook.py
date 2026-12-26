@@ -356,6 +356,311 @@ class TestPreToolUseHook(unittest.TestCase):
         self.assertTrue(run_update(proj, dry_run=False))
         self.assertEqual(hooks_json.read_text(encoding="utf-8"), broken_raw)
 
+    def test_guard_script_copies_are_identical(self):
+        shared_script = repo_root / "templates" / ".spec" / "hooks" / "spec_backlog_guard.py"
+        ag_script = repo_root / "templates" / ".agents" / "hooks" / "spec_backlog_guard.py"
+        self.assertTrue(shared_script.is_file())
+        self.assertTrue(ag_script.is_file())
+        self.assertEqual(
+            shared_script.read_text(encoding="utf-8"),
+            ag_script.read_text(encoding="utf-8"),
+        )
+
+    def test_guard_script_multi_harness_formats_e2e(self):
+        script_path = repo_root / "templates" / ".spec" / "hooks" / "spec_backlog_guard.py"
+        proj = self.test_dir / "multi-e2e"
+        (proj / ".spec").mkdir(parents=True)
+        (proj / ".spec" / "config.yaml").write_text(
+            'version: "1.2.0"\nhooks:\n  pre_tool_use_mode: deny\n',
+            encoding="utf-8",
+        )
+        (proj / "docs" / "backlog").mkdir(parents=True)
+        (proj / "docs" / "backlog" / "pending.md").write_text("# Backlog\n", encoding="utf-8")
+
+        shim_dir = proj / "cli"
+        shim_dir.mkdir(parents=True)
+        (shim_dir / "main.py").write_text(
+            f"import sys\nsys.path.insert(0, {str(cli_dir)!r})\n"
+            "from backend_spec.__main__ import main\n"
+            "main()\n",
+            encoding="utf-8",
+        )
+
+        env_base = os.environ.copy()
+        env_base["PYTHONDONTWRITEBYTECODE"] = "1"
+        env_base["PATH"] = str(self.test_dir / "empty-bin")
+        env_claude_dir = dict(env_base)
+        env_claude_dir["CLAUDE_PROJECT_DIR"] = str(proj)
+
+        # Ejecutar desde un directorio externo para verificar resolucion via CLAUDE_PROJECT_DIR
+        other_cwd = self.test_dir / "elsewhere"
+        other_cwd.mkdir(parents=True)
+
+        cases = [
+            ("antigravity", {"toolCall": {"name": "edit_file", "args": {"Path": "src/app.py"}}}),
+            ("claude", {"tool_input": {"file_path": "src/app.py"}}),
+            ("cursor", {"tool_input": {"file_path": "src/app.py"}}),
+            ("grok", {"tool_input": {"file_path": "src/app.py"}}),
+        ]
+
+        # 1. Caso DENY (sin REQ-* activo)
+        for fmt, payload in cases:
+            with self.subTest(case="deny", fmt=fmt):
+                proc = subprocess.run(
+                    [sys.executable, "-B", str(script_path), "--format", fmt],
+                    input=json.dumps(payload),
+                    cwd=str(other_cwd),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    env=env_claude_dir,
+                    timeout=15,
+                )
+                if fmt == "grok":
+                    self.assertEqual(proc.returncode, 2, msg=proc.stdout)
+                    self.assertEqual(proc.stdout.strip(), "")
+                    self.assertIn("req:new", proc.stderr)
+                elif fmt == "claude":
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                    out = json.loads(proc.stdout)
+                    hso = out["hookSpecificOutput"]
+                    self.assertEqual(hso["hookEventName"], "PreToolUse")
+                    self.assertEqual(hso["permissionDecision"], "deny")
+                    self.assertIn("req:new", hso["permissionDecisionReason"])
+                elif fmt == "cursor":
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                    out = json.loads(proc.stdout)
+                    self.assertEqual(out["permission"], "deny")
+                    self.assertIn("req:new", out["user_message"])
+                    self.assertEqual(out["user_message"], out["agent_message"])
+                else:
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                    out = json.loads(proc.stdout)
+                    self.assertEqual(out["decision"], "deny")
+                    self.assertIn("req:new", out["reason"])
+
+        # 2. Caso ASK
+        (proj / ".spec" / "config.yaml").write_text(
+            'version: "1.2.0"\nhooks:\n  pre_tool_use_mode: ask\n',
+            encoding="utf-8",
+        )
+        for fmt, payload in cases:
+            with self.subTest(case="ask", fmt=fmt):
+                proc = subprocess.run(
+                    [sys.executable, "-B", str(script_path), "--format", fmt],
+                    input=json.dumps(payload),
+                    cwd=str(other_cwd),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    env=env_claude_dir,
+                    timeout=15,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                out = json.loads(proc.stdout)
+                if fmt == "claude":
+                    hso = out["hookSpecificOutput"]
+                    self.assertEqual(hso["hookEventName"], "PreToolUse")
+                    self.assertEqual(hso["permissionDecision"], "ask")
+                    self.assertIn("req:new", hso["permissionDecisionReason"])
+                elif fmt == "cursor":
+                    self.assertEqual(out["permission"], "ask")
+                    self.assertIn("req:new", out["user_message"])
+                    self.assertEqual(out["user_message"], out["agent_message"])
+                else:
+                    self.assertEqual(out["decision"], "ask")
+                    self.assertIn("req:new", out["reason"])
+
+        # 3. Caso ALLOW (con REQ-* valido) y fail-open con JSON invalido
+        _write_req(
+            proj / "docs" / "backlog" / "pending.md",
+            req_id="REQ-APP-001",
+            target_version="v1.0.0",
+            artifact_path="src/app.py",
+        )
+        expected_allow = {
+            "antigravity": {"decision": "allow"},
+            "claude": {},
+            "cursor": {"permission": "allow"},
+            "grok": {"decision": "allow"},
+        }
+        for fmt, payload in cases:
+            with self.subTest(case="allow", fmt=fmt):
+                proc = subprocess.run(
+                    [sys.executable, "-B", str(script_path), "--format", fmt],
+                    input=json.dumps(payload),
+                    cwd=str(other_cwd),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    env=env_claude_dir,
+                    timeout=15,
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                self.assertEqual(json.loads(proc.stdout), expected_allow[fmt])
+
+            with self.subTest(case="fail_open", fmt=fmt):
+                proc_bad = subprocess.run(
+                    [sys.executable, "-B", str(script_path), "--format", fmt],
+                    input="{broken-json",
+                    cwd=str(other_cwd),
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    env=env_claude_dir,
+                    timeout=15,
+                )
+                self.assertEqual(proc_bad.returncode, 0, msg=proc_bad.stderr)
+                self.assertEqual(json.loads(proc_bad.stdout), expected_allow[fmt])
+
+    def test_claude_settings_merge_safety(self):
+        proj = self.test_dir / "claude-merge"
+        proj.mkdir()
+        (proj / "package.json").write_text(
+            '{\n  "name": "claude-api",\n  "version": "1.0.0"\n}\n',
+            encoding="utf-8",
+        )
+
+        # Pre-cargar settings.json del usuario con permissions, env, mcpServers y hook ajeno
+        settings_path = proj / ".claude" / "settings.json"
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        foreign_hook = {
+            "matcher": "Bash",
+            "hooks": [{"type": "command", "command": "echo user-bash-hook", "timeout": 5}],
+        }
+        user_settings = {
+            "permissions": {"allow": ["Read", "Bash(git status)"]},
+            "env": {"NODE_ENV": "test"},
+            "mcpServers": {"local": {"command": "node"}},
+            "hooks": {
+                "PreToolUse": [foreign_hook],
+                "PostToolUse": [{"matcher": "Write", "hooks": []}],
+            },
+        }
+        settings_path.write_text(json.dumps(user_settings, indent=2), encoding="utf-8")
+
+        run_init(proj, harness="claude")
+        shared_guard = proj / ".spec" / "hooks" / "spec_backlog_guard.py"
+        self.assertTrue(shared_guard.is_file())
+
+        merged = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(merged["permissions"], user_settings["permissions"])
+        self.assertEqual(merged["env"], user_settings["env"])
+        self.assertEqual(merged["mcpServers"], user_settings["mcpServers"])
+        self.assertEqual(merged["hooks"]["PostToolUse"], user_settings["hooks"]["PostToolUse"])
+        ptu = merged["hooks"]["PreToolUse"]
+        self.assertEqual(len(ptu), 2)
+        self.assertIn(foreign_hook, ptu)
+        managed = [e for e in ptu if e != foreign_hook]
+        self.assertEqual(len(managed), 1)
+        self.assertEqual(managed[0]["matcher"], "Edit|Write|MultiEdit")
+        self.assertIn("spec_backlog_guard.py --format claude", managed[0]["hooks"][0]["command"])
+
+        # Re-ejecutar update es idempotente (no duplica la entrada gestionada)
+        self.assertTrue(run_update(proj, dry_run=False))
+        merged_again = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(merged_again["hooks"]["PreToolUse"]), 2)
+
+        # dry-run no modifica disco
+        shared_guard.unlink()
+        settings_path.write_text(json.dumps(user_settings, indent=2), encoding="utf-8")
+        self.assertTrue(run_update(proj, dry_run=True))
+        self.assertFalse(shared_guard.exists())
+        self.assertEqual(json.loads(settings_path.read_text(encoding="utf-8")), user_settings)
+
+        # JSON inválido no se sobrescribe
+        broken_raw = "{invalid claude json"
+        settings_path.write_text(broken_raw, encoding="utf-8")
+        self.assertTrue(run_update(proj, dry_run=False))
+        self.assertEqual(settings_path.read_text(encoding="utf-8"), broken_raw)
+
+    def test_cursor_hooks_merge_safety(self):
+        proj = self.test_dir / "cursor-merge"
+        proj.mkdir()
+        (proj / "package.json").write_text(
+            '{\n  "name": "cursor-api",\n  "version": "1.0.0"\n}\n',
+            encoding="utf-8",
+        )
+
+        hooks_path = proj / ".cursor" / "hooks.json"
+        hooks_path.parent.mkdir(parents=True, exist_ok=True)
+        foreign_entry = {"matcher": "Shell", "command": "echo user-cursor-hook", "timeout": 5}
+        # Omitir version intencionalmente para comprobar que se establece en 1
+        user_hooks = {
+            "hooks": {
+                "preToolUse": [foreign_entry],
+                "afterFileEdit": [{"command": "echo formatted"}],
+            }
+        }
+        hooks_path.write_text(json.dumps(user_hooks, indent=2), encoding="utf-8")
+
+        run_init(proj, harness="cursor")
+        shared_guard = proj / ".spec" / "hooks" / "spec_backlog_guard.py"
+        self.assertTrue(shared_guard.is_file())
+
+        merged = json.loads(hooks_path.read_text(encoding="utf-8"))
+        self.assertEqual(merged["version"], 1)
+        self.assertEqual(merged["hooks"]["afterFileEdit"], user_hooks["hooks"]["afterFileEdit"])
+        ptu = merged["hooks"]["preToolUse"]
+        self.assertEqual(len(ptu), 2)
+        self.assertIn(foreign_entry, ptu)
+        managed = [e for e in ptu if e != foreign_entry]
+        self.assertEqual(len(managed), 1)
+        self.assertEqual(managed[0]["matcher"], "Edit|Write")
+        self.assertIn("spec_backlog_guard.py --format cursor", managed[0]["command"])
+
+        # Re-ejecutar update es idempotente
+        self.assertTrue(run_update(proj, dry_run=False))
+        merged_again = json.loads(hooks_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(merged_again["hooks"]["preToolUse"]), 2)
+
+        # dry-run no modifica disco
+        shared_guard.unlink()
+        hooks_path.write_text(json.dumps(user_hooks, indent=2), encoding="utf-8")
+        self.assertTrue(run_update(proj, dry_run=True))
+        self.assertFalse(shared_guard.exists())
+        self.assertEqual(json.loads(hooks_path.read_text(encoding="utf-8")), user_hooks)
+
+        # JSON inválido no se sobrescribe
+        broken_raw = "{invalid cursor json"
+        hooks_path.write_text(broken_raw, encoding="utf-8")
+        self.assertTrue(run_update(proj, dry_run=False))
+        self.assertEqual(hooks_path.read_text(encoding="utf-8"), broken_raw)
+
+    def test_grok_install_autodetect_and_non_source_exclusion(self):
+        proj = self.test_dir / "grok-proj"
+        proj.mkdir()
+        (proj / "package.json").write_text(
+            '{\n  "name": "grok-api",\n  "version": "1.0.0"\n}\n',
+            encoding="utf-8",
+        )
+
+        run_init(proj, harness="grok")
+        grok_hook = proj / ".grok" / "hooks" / "backend-spec-backlog-guard.json"
+        shared_guard = proj / ".spec" / "hooks" / "spec_backlog_guard.py"
+        self.assertTrue(grok_hook.is_file())
+        self.assertTrue(shared_guard.is_file())
+
+        grok_cfg = json.loads(grok_hook.read_text(encoding="utf-8"))
+        cmd = grok_cfg["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+        self.assertIn("spec_backlog_guard.py --format grok", cmd)
+
+        # Verificar que update auto-detecta grok sin pasar --harness
+        shared_guard.unlink()
+        self.assertTrue(run_update(proj, dry_run=True))
+        self.assertFalse(shared_guard.exists())
+
+        self.assertTrue(run_update(proj, dry_run=False))
+        self.assertTrue(shared_guard.is_file())
+        cfg_yaml = (proj / ".spec" / "config.yaml").read_text(encoding="utf-8")
+        self.assertIn("- grok", cfg_yaml)
+
+        # .grok/ siempre permitido por evaluate_guard_path
+        self.assertEqual(
+            evaluate_guard_path(proj, ".grok/hooks/helper.py"),
+            {"decision": "allow"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
