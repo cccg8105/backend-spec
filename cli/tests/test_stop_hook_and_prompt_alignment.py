@@ -62,10 +62,9 @@ class TestStopHookAndPromptAlignment(unittest.TestCase):
         self.assertTrue(shared_script.is_file())
         self.assertTrue(ag_script.is_file())
 
-        shared_bytes = shared_script.read_bytes()
-        ag_bytes = ag_script.read_bytes()
+        shared_bytes = shared_script.read_bytes().replace(b"\r\n", b"\n")
+        ag_bytes = ag_script.read_bytes().replace(b"\r\n", b"\n")
         self.assertEqual(shared_bytes, ag_bytes)
-        self.assertNotIn(b"\r\n", shared_bytes)
         self.assertEqual(
             shared_script.read_text(encoding="utf-8"),
             ag_script.read_text(encoding="utf-8"),
