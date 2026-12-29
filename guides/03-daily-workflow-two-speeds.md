@@ -36,25 +36,32 @@ flowchart LR
 
 ---
 
-## Árbol de Decisión de Dos Velocidades
+## Flujo Autónomo de 12 Pasos (Dos Velocidades, `PreToolUse` y `Stop`)
 
 ```mermaid
 flowchart TD
     S["Solicitud de Cambio Backend"] --> Q{"Altera reglas de negocio, esquema de BD, endpoints o eventos?"}
-    Q -->|"Si (MAJOR / MINOR)"| F1["Carril Completo: Entrevista /spec-grill o /grill-me"]
-    F1 --> F2["Consultar functional/index.md: Enriquecer o Crear UC-* + OCL"]
-    F2 --> F3["docs/technical/ (database-model, api-contracts, component-design)"]
-    F3 --> F4["spec req:new --with-change-spec -> pending.md + changes/REQ-*.md"]
-    F4 --> F5["Plan (/spec-plan o /plan) -> Aprobacion Humana"]
-    F5 --> EX["Implementacion Spec-First acotada a Fronteras"]
-    Q -->|"No (PATCH / Hotfix)"| P1["Carril Fast-Track: spec req:new --impact PATCH [--uc UC-*]"]
-    P1 --> P2["Diagnostico /diagnose + Test de regresion en rojo"]
-    P2 --> P3["Confirmacion breve de fronteras"]
-    P3 --> EX
-    EX --> VAL["Tests + /code-review + spec sync + spec check"]
-    VAL --> PRE["Checklist Pre-Resolve: Consolidar delta en Documentos Vivos (UC-* y Technical, <= 3 filas)"]
-    PRE --> RES["spec resolve REQ-XXX [--bump] -> changelog.md"]
+    Q -->|"Si (MAJOR / MINOR)"| F1["1. Entrevista (/spec-grill o /grill-me)"]
+    F1 --> F2["2. Enriquecer/Crear UC-* + docs/technical/"]
+    F2 --> F3["3. Registrar REQ-* en pending.md (--with-change-spec)"]
+    F3 --> F4["4. Pruebas Spec-First (en rojo)"]
+    F4 --> F5["5. backend-spec sync && backend-spec check"]
+    F5 --> F6["6. Gatekeeper /plan (Aprobacion Humana)"]
+    F6 --> S7["7. Implementacion acotada a Fronteras y Artefactos (guardia PreToolUse)"]
+    Q -->|"No (PATCH / Hotfix)"| P1["1. Bloque compacto en pending.md + backend-spec sync"]
+    P1 --> P2["2. /diagnose (o gh + auditor local) + test de regresion en rojo"]
+    P2 --> P3["3. Confirmacion breve"]
+    P3 --> S7
+    S7 --> S8["8. Ejecutar pruebas en bucle hasta 100% en verde"]
+    S8 -->|"Fallan"| S7
+    S8 -->|"Verde"| S9["9. /code-review + Checklist Pre-Resolve (<= 3 filas) + criterios [x]"]
+    S9 --> S10["10. backend-spec sync && backend-spec check (+ graphify update condicional)"]
+    S10 --> S11["11. backend-spec resolve REQ-ID [--bump]"]
+    S11 --> S12["12. Confirmar pending.md limpio + changelog.md (hook Stop)"]
 ```
+
+- **Autonomía Operativa del Agente:** El usuario nunca necesita conocer ni ejecutar manualmente `backend-spec req:new`, `backend-spec sync`, `backend-spec check` ni `backend-spec resolve`; el agente los ejecuta autónomamente en cada punto de control.
+- **Graphify condicional (Paso 10):** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
 
 ---
 
@@ -123,15 +130,25 @@ Aplica cuando corriges un defecto interno, manejo de errores o ajuste de rendimi
    - Ante una emergencia operativa real en producción existe la válvula de escape `git commit --no-verify`.
 3. **Capa 3 — CI en Servidor (`.github/workflows/backend-spec-check.yml`, opt-in `--ci github`):** Revalida `backend-spec check` en cada Pull Request y push a `main`.
 
-### Configuración del Modo `PreToolUse`
+### Configuración de Hooks `PreToolUse` y `Stop`
 
-Por defecto el modo es **`deny`** (bloqueo directo con mensaje accionable en español). Puede ajustarse según las necesidades del equipo:
+Por defecto `PreToolUse` opera en modo **`deny`** y el hook **`Stop`** (`spec_stop_check.py`) está habilitado (`true`) en los 4 harnesses con soporte de hooks (**Antigravity**, **Claude Code**, **Cursor** y **Grok Build**). Al cerrar un turno, `Stop` ejecuta `backend-spec check --dir <project_root>` (sin `--strict-backlog` para evitar falsos positivos durante `/plan`) con guardias anti-bucle estrictas (máximo 1 auto-continuación por turno) y política *fail-open* ante errores de entorno o JSON inválido:
 
-- En `.spec/config.yaml`:
-  ```yaml
-  hooks:
-    pre_tool_use_mode: "deny" # deny | ask | off
-  ```
+| Harness | Evento `Stop` | Salida cuando `backend-spec check` falla | Guardia Anti-Bucle |
+| :--- | :--- | :--- | :--- |
+| **Antigravity** | `.agents/hooks.json` (`Stop`) | Exit `0`, stdout `{"decision": "continue", "reason": "..."}` | `continuationActive == true` o `terminationReason` distinto de `NO_TOOL_CALL` |
+| **Claude Code** | `.claude/settings.json` (`hooks.Stop`) | Exit `0`, stdout `{"decision": "block", "reason": "..."}` | `stop_hook_active == true` o `continuationActive == true` |
+| **Cursor** | `.cursor/hooks.json` (`hooks.stop`) | Exit `0`, stdout `{"followup_message": "..."}` | `status` en `("aborted", "error")`, `loop_count >= 1` o `stop_hook_active == true` |
+| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` (`hooks.Stop`) | Exit **`2`**, resumen en `stderr` | `stop_hook_active == true` o `continuationActive == true` |
+
+Ambos hooks se configuran en `.spec/config.yaml`:
+
+```yaml
+hooks:
+  pre_tool_use_mode: "deny" # deny | ask | off
+  stop_check_enabled: true # true | false
+```
+
 - Por invocación puntual en CLI: `backend-spec check --guard-path <ruta> --hook-mode ask|deny|off`.
 - En `.agents/hooks.json`: añadiendo `"enabled": false` bajo `"backend-spec-backlog-guard"` (valor preservado automáticamente por `backend-spec update`).
 

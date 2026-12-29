@@ -236,25 +236,69 @@ def _update_github_ci_workflow(
     return "SKIPPED_CUSTOM"
 
 
+def _copy_hook_scripts(
+    src_dir: Path,
+    dest_dir: Path,
+    filenames: Tuple[str, ...],
+    dry_run: bool = False,
+) -> str:
+    """Copia scripts de hooks (PreToolUse y Stop) respetando dry_run."""
+    statuses: List[str] = []
+    for name in filenames:
+        src_script = src_dir / name
+        dest_script = dest_dir / name
+        if not src_script.exists():
+            statuses.append("MISSING_TEMPLATE")
+            continue
+        statuses.append("UPDATED" if dest_script.exists() else "CREATED")
+        if not dry_run:
+            dest_script.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_script, dest_script)
+
+    if "CREATED" in statuses:
+        return "CREATED"
+    if "UPDATED" in statuses:
+        return "UPDATED"
+    return "MISSING_TEMPLATE"
+
+
+def _merge_hook_entries(
+    existing_list: List[Any],
+    managed_entry: Dict[str, Any],
+    is_managed_fn,
+) -> Tuple[List[Any], bool]:
+    new_list: List[Any] = []
+    replaced = False
+    has_foreign = False
+    for entry in existing_list:
+        if is_managed_fn(entry):
+            if not replaced:
+                new_list.append(managed_entry)
+                replaced = True
+        else:
+            has_foreign = True
+            new_list.append(entry)
+    if not replaced:
+        new_list.append(managed_entry)
+    return new_list, has_foreign
+
+
 def _install_antigravity_hooks(
     target_dir: Path,
     templates_root: Path,
     harnesses_root: Path,
     dry_run: bool = False,
 ) -> Tuple[str, str]:
-    """Instala spec_backlog_guard.py y fusiona backend-spec-backlog-guard en .agents/hooks.json."""
+    """Instala spec_backlog_guard.py + spec_stop_check.py y fusiona backend-spec-backlog-guard en .agents/hooks.json."""
     hook_key = "backend-spec-backlog-guard"
 
-    # 1. Copiar script guardia
-    src_script = templates_root / ".agents" / "hooks" / "spec_backlog_guard.py"
-    dest_script = target_dir / ".agents" / "hooks" / "spec_backlog_guard.py"
-    if not src_script.exists():
-        script_status = "MISSING_TEMPLATE"
-    else:
-        script_status = "UPDATED" if dest_script.exists() else "CREATED"
-        if not dry_run:
-            dest_script.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src_script, dest_script)
+    # 1. Copiar scripts de hooks (PreToolUse y Stop)
+    script_status = _copy_hook_scripts(
+        templates_root / ".agents" / "hooks",
+        target_dir / ".agents" / "hooks",
+        ("spec_backlog_guard.py", "spec_stop_check.py"),
+        dry_run=dry_run,
+    )
 
     # 2. Fusionar .agents/hooks.json preservando hooks ajenos y enabled del usuario
     src_hooks = harnesses_root / "antigravity" / "hooks.json"
@@ -306,28 +350,33 @@ def _install_shared_guard_script(
     templates_root: Path,
     dry_run: bool = False,
 ) -> str:
-    """Copia el script guardia compartido en .spec/hooks/spec_backlog_guard.py."""
-    src_script = templates_root / ".spec" / "hooks" / "spec_backlog_guard.py"
-    dest_script = target_dir / ".spec" / "hooks" / "spec_backlog_guard.py"
-    if not src_script.exists():
-        return "MISSING_TEMPLATE"
-    script_status = "UPDATED" if dest_script.exists() else "CREATED"
-    if not dry_run:
-        dest_script.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src_script, dest_script)
-    return script_status
+    """Copia los scripts compartidos (spec_backlog_guard.py y spec_stop_check.py) en .spec/hooks/."""
+    return _copy_hook_scripts(
+        templates_root / ".spec" / "hooks",
+        target_dir / ".spec" / "hooks",
+        ("spec_backlog_guard.py", "spec_stop_check.py"),
+        dry_run=dry_run,
+    )
 
 
-def _is_managed_claude_pre_tool_use_entry(entry: Any) -> bool:
+def _is_managed_claude_entry(entry: Any, script_name: str) -> bool:
     if not isinstance(entry, dict):
         return False
     inner_hooks = entry.get("hooks")
     if not isinstance(inner_hooks, list):
         return False
     for item in inner_hooks:
-        if isinstance(item, dict) and "spec_backlog_guard.py" in str(item.get("command", "")):
+        if isinstance(item, dict) and script_name in str(item.get("command", "")):
             return True
     return False
+
+
+def _is_managed_claude_pre_tool_use_entry(entry: Any) -> bool:
+    return _is_managed_claude_entry(entry, "spec_backlog_guard.py")
+
+
+def _is_managed_claude_stop_entry(entry: Any) -> bool:
+    return _is_managed_claude_entry(entry, "spec_stop_check.py")
 
 
 def _install_claude_hooks(
@@ -336,7 +385,7 @@ def _install_claude_hooks(
     harnesses_root: Path,
     dry_run: bool = False,
 ) -> Tuple[str, str]:
-    """Instala el guardia compartido y fusiona PreToolUse en .claude/settings.json."""
+    """Instala los hooks compartidos y fusiona PreToolUse y Stop en .claude/settings.json."""
     script_status = _install_shared_guard_script(target_dir, templates_root, dry_run=dry_run)
 
     src_hooks = harnesses_root / "claude" / "settings.hooks.json"
@@ -345,7 +394,8 @@ def _install_claude_hooks(
         return script_status, "MISSING_TEMPLATE"
 
     src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
-    managed_entry = dict(src_data["hooks"]["PreToolUse"][0])
+    managed_ptu = dict(src_data["hooks"]["PreToolUse"][0])
+    managed_stop = dict(src_data["hooks"]["Stop"][0])
 
     if not dest_settings.exists():
         if not dry_run:
@@ -380,24 +430,29 @@ def _install_claude_hooks(
     else:
         return script_status, "SKIPPED_INVALID_JSON"
 
-    new_ptu: List[Any] = []
-    replaced = False
-    has_foreign = any(k != "hooks" for k in existing_data.keys()) or any(
-        k != "PreToolUse" for k in hooks_dict.keys()
-    )
-    for entry in ptu_list:
-        if _is_managed_claude_pre_tool_use_entry(entry):
-            if not replaced:
-                new_ptu.append(managed_entry)
-                replaced = True
-        else:
-            has_foreign = True
-            new_ptu.append(entry)
+    existing_stop = hooks_dict.get("Stop")
+    if existing_stop is None:
+        stop_list: List[Any] = []
+    elif isinstance(existing_stop, list):
+        stop_list = list(existing_stop)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
 
-    if not replaced:
-        new_ptu.append(managed_entry)
+    new_ptu, ptu_foreign = _merge_hook_entries(
+        ptu_list, managed_ptu, _is_managed_claude_pre_tool_use_entry
+    )
+    new_stop, stop_foreign = _merge_hook_entries(
+        stop_list, managed_stop, _is_managed_claude_stop_entry
+    )
+    has_foreign = (
+        any(k != "hooks" for k in existing_data.keys())
+        or any(k not in ("PreToolUse", "Stop") for k in hooks_dict.keys())
+        or ptu_foreign
+        or stop_foreign
+    )
 
     hooks_dict["PreToolUse"] = new_ptu
+    hooks_dict["Stop"] = new_stop
     updated_data = dict(existing_data)
     updated_data["hooks"] = hooks_dict
 
@@ -417,13 +472,19 @@ def _is_managed_cursor_pre_tool_use_entry(entry: Any) -> bool:
     return "spec_backlog_guard.py" in str(entry.get("command", ""))
 
 
+def _is_managed_cursor_stop_entry(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    return "spec_stop_check.py" in str(entry.get("command", ""))
+
+
 def _install_cursor_hooks(
     target_dir: Path,
     templates_root: Path,
     harnesses_root: Path,
     dry_run: bool = False,
 ) -> Tuple[str, str]:
-    """Instala el guardia compartido y fusiona preToolUse en .cursor/hooks.json."""
+    """Instala los hooks compartidos y fusiona preToolUse y stop en .cursor/hooks.json."""
     script_status = _install_shared_guard_script(target_dir, templates_root, dry_run=dry_run)
 
     src_hooks = harnesses_root / "cursor" / "hooks.json"
@@ -432,7 +493,8 @@ def _install_cursor_hooks(
         return script_status, "MISSING_TEMPLATE"
 
     src_data = json.loads(src_hooks.read_text(encoding="utf-8"))
-    managed_entry = dict(src_data["hooks"]["preToolUse"][0])
+    managed_ptu = dict(src_data["hooks"]["preToolUse"][0])
+    managed_stop = dict(src_data["hooks"]["stop"][0])
 
     if not dest_hooks.exists():
         if not dry_run:
@@ -467,24 +529,29 @@ def _install_cursor_hooks(
     else:
         return script_status, "SKIPPED_INVALID_JSON"
 
-    new_ptu: List[Any] = []
-    replaced = False
-    has_foreign = any(k not in ("version", "hooks") for k in existing_data.keys()) or any(
-        k != "preToolUse" for k in hooks_dict.keys()
-    )
-    for entry in ptu_list:
-        if _is_managed_cursor_pre_tool_use_entry(entry):
-            if not replaced:
-                new_ptu.append(managed_entry)
-                replaced = True
-        else:
-            has_foreign = True
-            new_ptu.append(entry)
+    existing_stop = hooks_dict.get("stop")
+    if existing_stop is None:
+        stop_list: List[Any] = []
+    elif isinstance(existing_stop, list):
+        stop_list = list(existing_stop)
+    else:
+        return script_status, "SKIPPED_INVALID_JSON"
 
-    if not replaced:
-        new_ptu.append(managed_entry)
+    new_ptu, ptu_foreign = _merge_hook_entries(
+        ptu_list, managed_ptu, _is_managed_cursor_pre_tool_use_entry
+    )
+    new_stop, stop_foreign = _merge_hook_entries(
+        stop_list, managed_stop, _is_managed_cursor_stop_entry
+    )
+    has_foreign = (
+        any(k not in ("version", "hooks") for k in existing_data.keys())
+        or any(k not in ("preToolUse", "stop") for k in hooks_dict.keys())
+        or ptu_foreign
+        or stop_foreign
+    )
 
     hooks_dict["preToolUse"] = new_ptu
+    hooks_dict["stop"] = new_stop
     updated_data = dict(existing_data)
     updated_data.setdefault("version", 1)
     updated_data["hooks"] = hooks_dict
@@ -594,7 +661,7 @@ def _migrate_legacy_antigravity_paths(
     new_rule = target_dir / ".agents" / "rules" / "backend-spec.md"
     legacy_skills_dir = gemini_dir / "skills"
     legacy_hooks_dir = gemini_dir / "hooks"
-    legacy_guard_script = legacy_hooks_dir / "spec_backlog_guard.py"
+    managed_hook_scripts = ("spec_backlog_guard.py", "spec_stop_check.py")
     legacy_hooks_json = gemini_dir / "hooks.json"
     managed_hook_key = "backend-spec-backlog-guard"
 
@@ -633,14 +700,15 @@ def _migrate_legacy_antigravity_paths(
                 shutil.rmtree(legacy_sk_dir)
                 logs.append(f"[OK] Eliminada skill legada: {rel}")
 
-    if legacy_guard_script.is_file():
-        if dry_run:
-            logs.append(
-                f"[OK] {prefix}Eliminaría hook legado: .gemini/hooks/spec_backlog_guard.py"
-            )
-        else:
-            legacy_guard_script.unlink()
-            logs.append("[OK] Eliminado hook legado: .gemini/hooks/spec_backlog_guard.py")
+    for hook_name in managed_hook_scripts:
+        legacy_hook_script = legacy_hooks_dir / hook_name
+        if legacy_hook_script.is_file():
+            rel_hook = f".gemini/hooks/{hook_name}"
+            if dry_run:
+                logs.append(f"[OK] {prefix}Eliminaría hook legado: {rel_hook}")
+            else:
+                legacy_hook_script.unlink()
+                logs.append(f"[OK] Eliminado hook legado: {rel_hook}")
 
     remove_legacy_hooks_json = _is_managed_only_hooks_json(legacy_hooks_json)
     if remove_legacy_hooks_json:
@@ -663,7 +731,7 @@ def _migrate_legacy_antigravity_paths(
             elif dir_path == legacy_skills_dir:
                 remaining = [e for e in entries if e.name not in managed_skills]
             elif dir_path == legacy_hooks_dir:
-                remaining = [e for e in entries if e.name != "spec_backlog_guard.py"]
+                remaining = [e for e in entries if e.name not in managed_hook_scripts]
             else:
                 remaining = []
                 for e in entries:
@@ -674,7 +742,7 @@ def _migrate_legacy_antigravity_paths(
                         if any(sub.name not in managed_skills for sub in e.iterdir()):
                             remaining.append(e)
                     elif e == legacy_hooks_dir and e.is_dir():
-                        if any(sub.name != "spec_backlog_guard.py" for sub in e.iterdir()):
+                        if any(sub.name not in managed_hook_scripts for sub in e.iterdir()):
                             remaining.append(e)
                     elif e == legacy_hooks_json and remove_legacy_hooks_json:
                         continue
@@ -1099,7 +1167,7 @@ def run_update(
             )
             if script_status in ("CREATED", "UPDATED"):
                 print(
-                    f"[OK] {prefix}Hook guardia Antigravity (.agents/hooks/spec_backlog_guard.py): {script_status}"
+                    f"[OK] {prefix}Hooks Antigravity (.agents/hooks/spec_backlog_guard.py y spec_stop_check.py): {script_status}"
                 )
             if json_status == "SKIPPED_INVALID_JSON":
                 print(
@@ -1142,7 +1210,7 @@ def run_update(
             )
             if script_status in ("CREATED", "UPDATED"):
                 print(
-                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                    f"[OK] {prefix}Hooks compartidos (.spec/hooks/spec_backlog_guard.py y spec_stop_check.py): {script_status}"
                 )
             if json_status == "SKIPPED_INVALID_JSON":
                 print(
@@ -1179,7 +1247,7 @@ def run_update(
             )
             if script_status in ("CREATED", "UPDATED"):
                 print(
-                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                    f"[OK] {prefix}Hooks compartidos (.spec/hooks/spec_backlog_guard.py y spec_stop_check.py): {script_status}"
                 )
             if json_status == "SKIPPED_INVALID_JSON":
                 print(
@@ -1197,7 +1265,7 @@ def run_update(
             )
             if script_status in ("CREATED", "UPDATED"):
                 print(
-                    f"[OK] {prefix}Hook guardia compartido (.spec/hooks/spec_backlog_guard.py): {script_status}"
+                    f"[OK] {prefix}Hooks compartidos (.spec/hooks/spec_backlog_guard.py y spec_stop_check.py): {script_status}"
                 )
             if json_status in ("CREATED", "UPDATED"):
                 print(

@@ -1,22 +1,32 @@
 <!-- BACKEND-SPEC:START -->
 # backend-spec v1.0 Rules for Windsurf (Cascade & Workflows)
 
+**Autonomia Operativa del Agente:** el usuario nunca necesita conocer ni ejecutar manualmente `backend-spec req:new`, `backend-spec sync`, `backend-spec check` ni `backend-spec resolve`; el agente los ejecuta autonomamente en cada punto de control.
+
 1. NEVER modify source code (`src/`, `app/`, `internal/`) without an active `REQ-*` in `docs/backlog/pending.md` listing the exact target files (`pre-commit` runs `backend-spec check --staged`).
 2. Classify impact first (`MAJOR`, `MINOR`, or `PATCH`) per `docs/backlog/versioning-strategy.md`.
-3. **Full Track (`MAJOR` / `MINOR`):**
-   - Ask clarifying questions on inputs, invariants, idempotency, concurrency, and RBAC (use `/spec-grill` workflow).
-   - If the task touches a module listed as `Detectado (Pendiente As-Is)` in `docs/functional/index.md`, document its As-Is use case first before planning new modifications.
-   - Create/update functional use cases in `docs/functional/use-cases/` from `.spec/templates/_template_use_case.md` (with YAML Frontmatter, Mermaid diagram, and automatic OCL `pre`/`post`/`inv` for financial, quota, or state-machine logic; skip OCL on simple CRUDs).
-   - Update `docs/technical/` (`database-model.md`, `component-design.md`, `api-contracts.md`) keeping max 3 rows in the Rolling Revision History table.
-   - Generate BDD test scaffolds, register `REQ-*` in `pending.md`, run `backend-spec sync` and `backend-spec check`, present the plan, and wait for user approval.
-4. **Fast-Track (`PATCH` / Hotfix with NO contract or schema changes):**
-   - Skip creating new use cases or Mermaid diagrams (`Referencia Funcional: N/A (PATCH / Fast-Track)`).
-   - Register a compact `REQ-* (PATCH)` in `pending.md`, write a failing regression test, get quick confirmation, and apply the fix.
-5. **Brownfield Governance & Audit:**
+3. **Full Track (`MAJOR` / `MINOR`, Steps 1-6):**
+   - `1.` Entrevista: ask clarifying questions on inputs, invariants, idempotency, concurrency, and RBAC (use `/spec-grill`). If touching a module listed as `Detectado (Pendiente As-Is)` in `docs/functional/index.md`, document its As-Is use case first.
+   - `2.` Enriquecer/Crear `UC-*` in `docs/functional/use-cases/` (YAML Frontmatter + Mermaid + OCL `pre`/`post`/`inv` for financial/quota/state-machine logic; skip on simple CRUDs) + update `docs/technical/` (`<= 3` filas en `## Historial de Revisiones`).
+   - `3.` Register `REQ-*` in `pending.md` (`backend-spec req:new ... --version v0.X.0 --with-change-spec`).
+   - `4.` Pruebas *Spec-First* (en rojo).
+   - `5.` Run `backend-spec sync && backend-spec check`.
+   - `6.` Gatekeeper `/plan` (wait for explicit user approval before modifying source code).
+4. **Fast-Track (`PATCH` / Hotfix, Steps 1-3):**
+   - `1.` Bloque compacto `REQ-* (PATCH)` in `pending.md` (`Referencia Funcional: N/A (PATCH / Fast-Track)` or `--uc <ruta-UC>` if uncovering an edge case/`[EX-XX]`) + `backend-spec sync`.
+   - `2.` `/diagnose` (or `gh` + local auditor) + failing regression test (Red).
+   - `3.` Brief user confirmation of exact target files.
+5. **Common Execution & Closure Flow (Steps 7-12):**
+   - `7.` Implementation bounded to `Fronteras y Artefactos` (if `PreToolUse` blocks, register/update the `REQ-*` and SemVer target version in `pending.md`; never bypass the hook).
+   - `8.` Run automated tests in a loop until 100% green (if any fail, return to step 7).
+   - `9.` `/code-review` of the diff + **Checklist `Pre-Resolve`** (enrich impacted functional `UC-*` and technical `docs/technical/` living docs keeping `<= 3` filas in `## Historial de Revisiones`, or declare `Sin impacto`) + mark acceptance criteria `[x]` in `pending.md` (and `status: Completado` in `docs/backlog/changes/<REQ-ID>.md` if applicable).
+   - `10.` Run `backend-spec sync && backend-spec check` (and `--security` if applicable). **Conditional Graphify:** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) esta disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no esta disponible, omitelo sin bloquear el cierre.
+   - `11.` Run `backend-spec resolve <REQ-ID>` (add `--bump` only when completing the milestone version).
+   - `12.` Confirm `pending.md` clean + archived in `docs/backlog/changelog.md` (with automatic validation by the `Stop` hook when closing the turn, when configured).
+6. **Brownfield Governance & Audit:**
    - Treat `docs/backlog/audit-proposals.md` as read-only; never apply source code changes directly without explicit promotion to `pending.md`.
-6. **Security & Dependabot (`gh` CLI):**
+7. **Security & Dependabot (`gh` CLI):**
    - When handling vulnerable packages, check `gh auth status`, inspect `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"`, and the ecosystem local auditor. Route compatible patches/lockfile fixes via **Fast-Track (`PATCH`)** under `REQ-SEC-*` and verify with `backend-spec check --security`; escalate `MAJOR` upgrades affecting source code or contracts to `/spec-plan`.
-7. Workflows in `.windsurf/workflows/`: `/spec-plan`, `/spec-grill`, `/spec-execute`, and `/spec-bootstrap` (for brownfield onboarding with disk checklist).
-8. When `graphify-out/` exists, run `graphify update` (or `/graphify . --update`) after tests pass.
+8. Workflows in `.windsurf/workflows/`: `/spec-plan`, `/spec-grill`, `/spec-execute`, and `/spec-bootstrap` (for brownfield onboarding with disk checklist).
 9. **CI/CD & Releases (`backend-deploy`):** For pipelines, per-environment variables (`.env.example` + GitHub `vars.*`/`secrets.*`), or release tags, load `.windsurf/skills/backend-deploy/SKILL.md` (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Production`, plus `gh variable/secret list` preflight).
 <!-- BACKEND-SPEC:END -->

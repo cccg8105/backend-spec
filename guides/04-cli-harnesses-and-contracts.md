@@ -118,7 +118,8 @@ mi-servicio-backend/
 │   ├── config.yaml                  # Ecosistema, version_file, patrones de test, dominios y harnesses
 │   ├── bootstrap-report.md          # Checklist GPS Brownfield (generado por spec bootstrap)
 │   ├── hooks/
-│   │   └── spec_backlog_guard.py    # Script guardia compartido (claude, cursor, grok)
+│   │   ├── spec_backlog_guard.py    # Script guardia PreToolUse compartido (claude, cursor, grok)
+│   │   └── spec_stop_check.py       # Script hook Stop compartido (claude, cursor, grok)
 │   └── templates/                   # 9 blueprints y ocl-guidelines.md de consulta para el agente
 ├── docs/
 │   ├── functional/
@@ -139,9 +140,10 @@ mi-servicio-backend/
 │       └── changelog.md             # Historial inmutable de requerimientos resueltos
 ├── .gitignore / .graphifyignore     # Exclusiones combinadas del repositorio
 ├── .git/hooks/pre-commit            # Guardrail Git (backend-spec check --staged)
-├── .agents/hooks.json               # Guardrail PreToolUse Antigravity (fusion segura por clave)
+├── .agents/hooks.json               # Guardrails PreToolUse y Stop Antigravity (fusion segura por clave)
 ├── .agents/hooks/
-│   └── spec_backlog_guard.py        # Script guardia agnostico de harness (--guard-path)
+│   ├── spec_backlog_guard.py        # Script guardia PreToolUse agnostico de harness (--guard-path)
+│   └── spec_stop_check.py           # Script hook Stop agnostico de harness (backend-spec check)
 ├── .github/workflows/
 │   └── backend-spec-check.yml       # Guardrail CI opt-in (--ci github, gestionado con marcador)
 └── [Adaptadores de harness]         # .agents/, CLAUDE.md + .claude/settings.json, .cursor/hooks.json, .windsurfrules, .grok/hooks/ (incl. skill backend-deploy)
@@ -155,19 +157,24 @@ Cuando un monorepo utiliza simultáneamente `backend-spec` y `frontend-spec`:
 - Las instrucciones compartidas en `CLAUDE.md` y `.windsurfrules` se encapsulan entre `<!-- BACKEND-SPEC:START -->` y `<!-- BACKEND-SPEC:END -->`.
 - El hook `.git/hooks/pre-commit` encapsula el guardrail backend entre `# BACKEND-SPEC:START` y `# BACKEND-SPEC:END`.
 - En `.agents/hooks.json`, `backend-spec` gestiona exclusivamente la clave `"backend-spec-backlog-guard"`, preservando otros hooks de usuario y cualquier propiedad `"enabled": false` explícita (y omitiendo la sobrescritura si el JSON es inválido).
-- En `.claude/settings.json`, `backend-spec` fusiona únicamente la entrada gestionada de `hooks.PreToolUse` cuyo comando contiene `spec_backlog_guard.py`, preservando `permissions`, `env`, MCPs y hooks ajenos.
-- En `.cursor/hooks.json`, `backend-spec` garantiza `"version": 1` y fusiona únicamente la entrada gestionada de `hooks.preToolUse` cuyo comando contiene `spec_backlog_guard.py`, preservando hooks ajenos.
-- En `.grok/hooks/backend-spec-backlog-guard.json`, `backend-spec` escribe un archivo dedicado; en Grok Build ejecuta `/hooks-trust` para aprobar y activar el hook.
+- En `.claude/settings.json`, `backend-spec` fusiona únicamente las entradas gestionadas de `hooks.PreToolUse` (`spec_backlog_guard.py`) y `hooks.Stop` (`spec_stop_check.py`), preservando `permissions`, `env`, MCPs y hooks ajenos.
+- En `.cursor/hooks.json`, `backend-spec` garantiza `"version": 1` y fusiona únicamente las entradas gestionadas de `hooks.preToolUse` (`spec_backlog_guard.py`) y `hooks.stop` (`spec_stop_check.py`), preservando hooks ajenos.
+- En `.grok/hooks/backend-spec-backlog-guard.json`, `backend-spec` escribe un archivo dedicado con `PreToolUse` y `Stop`; en Grok Build ejecuta `/hooks-trust` para aprobar y activar los hooks.
 - Al ejecutar `backend-spec update`, solo se reemplaza el bloque gestionado correspondiente, preservando intactos los bloques de `FRONTEND-SPEC` y cualquier regla personalizada del equipo fuera de los marcadores.
 
-La protección opera en **3 capas de defensa en profundidad**: `PreToolUse` (antes de editar código fuente, configurable con `hooks.pre_tool_use_mode: deny | ask | off` en `.spec/config.yaml` o `--hook-mode`) -> `pre-commit` (`backend-spec check --staged`) -> CI en servidor (`backend-spec check` vía `--ci github`).
+La protección opera en **3 capas de defensa en profundidad**: hooks en sesión `PreToolUse` (antes de editar código fuente, configurable con `hooks.pre_tool_use_mode: deny | ask | off`) + `Stop` (al cerrar el turno ejecuta `backend-spec check --dir <project_root>` sin `--strict-backlog`, configurable con `hooks.stop_check_enabled: true | false`, con guardia anti-bucle de máximo 1 auto-continuación y comportamiento *fail-open*) -> `pre-commit` (`backend-spec check --staged`) -> CI en servidor (`backend-spec check` vía `--ci github`).
 
-| Harness | Configuración de Hook | Comando y Formato | Comportamiento `deny` |
+| Harness | Configuración de Hook | `PreToolUse` (`deny`) | `Stop` (cuando `check` falla) |
 | :--- | :--- | :--- | :--- |
-| **Antigravity** | `.agents/hooks.json` | `python ./hooks/spec_backlog_guard.py` (`antigravity`) | Exit `0`, stdout `{"decision": "deny", "reason": "..."}` |
-| **Claude Code** | `.claude/settings.json` | `python .spec/hooks/spec_backlog_guard.py --format claude` | Exit `0`, stdout `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "..."}}` |
-| **Cursor** | `.cursor/hooks.json` | `python .spec/hooks/spec_backlog_guard.py --format cursor` | Exit `0`, stdout `{"permission": "deny", "user_message": "...", "agent_message": "..."}` |
-| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` | `python .spec/hooks/spec_backlog_guard.py --format grok` | Exit **`2`**, razón en `stderr` (activar con `/hooks-trust`) |
+| **Antigravity** | `.agents/hooks.json` | `spec_backlog_guard.py` -> exit `0`, `{"decision": "deny", "reason": "..."}` | `spec_stop_check.py --format antigravity` -> exit `0`, `{"decision": "continue", "reason": "..."}` |
+| **Claude Code** | `.claude/settings.json` | `spec_backlog_guard.py --format claude` -> exit `0`, `hookSpecificOutput` | `spec_stop_check.py --format claude` -> exit `0`, `{"decision": "block", "reason": "..."}` |
+| **Cursor** | `.cursor/hooks.json` | `spec_backlog_guard.py --format cursor` -> exit `0`, `permission: "deny"` | `spec_stop_check.py --format cursor` -> exit `0`, `{"followup_message": "..."}` |
+| **Grok Build** | `.grok/hooks/backend-spec-backlog-guard.json` | `spec_backlog_guard.py --format grok` -> exit **`2`**, razón en `stderr` | `spec_stop_check.py --format grok` -> exit **`2`**, resumen en `stderr` |
+
+Guardias anti-bucle del hook `Stop` (devuelve exit `0` + `{}` inmediatamente):
+- **Antigravity:** `continuationActive == true` o `terminationReason` distinto de `None`, `""` o `"NO_TOOL_CALL"`.
+- **Claude Code / Grok Build:** `stop_hook_active == true` o `continuationActive == true`.
+- **Cursor:** `status` en `("aborted", "error")`, `loop_count >= 1` o `stop_hook_active == true`.
 
 ---
 
