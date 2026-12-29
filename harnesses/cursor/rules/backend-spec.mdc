@@ -7,7 +7,7 @@ alwaysApply: true
 <!-- BACKEND-SPEC:START -->
 # Reglas de Trabajo: backend-spec v1.0 (Cursor AI)
 
-El agente gobierna el ciclo Spec-Driven evitando *commits fantasma* (validados por `backend-spec check --staged`):
+El agente gobierna el ciclo Spec-Driven evitando *commits fantasma* (validados por hooks `PreToolUse`, `pre-commit` con `backend-spec check --staged` y hook `Stop`). **Autonomía Operativa del Agente:** el usuario nunca necesita conocer ni ejecutar manualmente `backend-spec req:new`, `backend-spec sync`, `backend-spec check` ni `backend-spec resolve`; el agente los ejecuta autónomamente en cada punto de control.
 
 ## Modos y Comandos de Cursor
 - **Plan Mode (`/plan`):** Obligatorio antes de implementar requerimientos `MAJOR` o `MINOR`.
@@ -16,21 +16,29 @@ El agente gobierna el ciclo Spec-Driven evitando *commits fantasma* (validados p
   - `/spec-grill`: Entrevista técnica interactiva (mediante `AskQuestion`) para destrabar reglas invariantes y contratos.
   - `/spec-bootstrap`: Inventaría proyectos *brownfield* existentes apoyándose en `backend-spec bootstrap` y su checklist en disco.
 
-## Protocolo de Dos Velocidades
+## Protocolo de Dos Velocidades (Flujo Autónomo de 12 Pasos)
 1. **PROHIBIDO CODIFICAR SIN BACKLOG:** Todo cambio en código fuente exige un `REQ-*` activo en `docs/backlog/pending.md` cuyas fronteras incluyan los archivos a modificar.
-2. **CARRIL COMPLETO (`MAJOR` / `MINOR`):**
-   - Entrevista ambigüedades con el usuario (apoyándote en `/spec-grill`).
-   - Si el cambio toca un módulo listado como `Detectado (Pendiente As-Is)` en `docs/functional/index.md`, documenta primero su caso de uso *As-Is* antes de planificar la nueva feature.
-   - Crea/actualiza el caso de uso en `docs/functional/use-cases/` usando `.spec/templates/_template_use_case.md` (con YAML Frontmatter, Mermaid y OCL automático para dinero/límites/estados).
-   - Actualiza `docs/technical/` (`database-model.md`, `component-design.md`, `api-contracts.md`) manteniendo máximo 3 filas en Historial de Revisiones.
-   - Registra el `REQ-*` en `pending.md`, ejecuta `backend-spec sync` y `backend-spec check`, y presenta el plan en `/plan`.
-3. **CARRIL FAST-TRACK (`PATCH` / Hotfix sin cambio de contratos ni BD):**
-   - Omite casos de uso y diagramas nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`).
-   - Registra el `REQ-* (PATCH)` compacto en `pending.md`, escribe test de regresión, confirma brevemente con el usuario y corrige el defecto.
-4. **GOBERNANZA BROWNFIELD Y AUDITORÍA:**
+2. **CARRIL COMPLETO (`MAJOR` / `MINOR`, Pasos 1-6):**
+   - `1.` Entrevista (`/spec-grill`). Si el cambio toca un módulo `Detectado (Pendiente As-Is)` en `docs/functional/index.md`, documenta primero su caso de uso *As-Is*.
+   - `2.` Enriquecer/Crear `UC-*` en `docs/functional/use-cases/` (YAML Frontmatter + Mermaid + OCL automático para dinero/límites/estados) + `docs/technical/` (`<= 3` filas en `## Historial de Revisiones`).
+   - `3.` Registrar `REQ-*` en `pending.md` (`backend-spec req:new ... --version v0.X.0 --with-change-spec`).
+   - `4.` Pruebas *Spec-First* (en rojo).
+   - `5.` Ejecutar `backend-spec sync && backend-spec check`.
+   - `6.` Gatekeeper `/plan` (Aprobación antes de modificar código fuente).
+3. **CARRIL FAST-TRACK (`PATCH` / Hotfix, Pasos 1-3):**
+   - `1.` Bloque compacto `REQ-* (PATCH)` en `pending.md` (`Referencia Funcional: N/A (PATCH / Fast-Track)` o `--uc <ruta-UC>` si descubre caso borde/`[EX-XX]`) + `backend-spec sync`.
+   - `2.` `/diagnose` (o `gh` + auditor local) + test de regresión en rojo.
+   - `3.` Confirmación breve con los archivos exactos a modificar.
+4. **TRAMO COMÚN DE EJECUCIÓN Y CIERRE (Pasos 7-12):**
+   - `7.` Implementación acotada a `Fronteras y Artefactos` (si el hook `PreToolUse` bloquea, registrar o actualizar el `REQ-*` y su versión SemVer en `pending.md`; nunca evadir el hook).
+   - `8.` Ejecutar pruebas en bucle hasta 100% en verde (si fallan, volver al paso 7).
+   - `9.` `/code-review` del diff + **Checklist `Pre-Resolve`** (enriquecer docs vivos funcionales `UC-*` y técnicos `docs/technical/` impactados manteniendo `<= 3` filas en `## Historial de Revisiones`, o declarar `Sin impacto`) + marcar criterios `[x]` en `pending.md` (y `status: Completado` en `docs/backlog/changes/<REQ-ID>.md` si aplica).
+   - `10.` Ejecutar `backend-spec sync && backend-spec check` (y `--security` si aplica). **Graphify condicional:** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
+   - `11.` Ejecutar `backend-spec resolve <REQ-ID>` (añadiendo `--bump` solo al completar la versión del hito).
+   - `12.` Confirmar `pending.md` limpio + archivado en `docs/backlog/changelog.md` (con validación automática del hook `Stop` al cerrar el turno).
+5. **GOBERNANZA BROWNFIELD Y AUDITORÍA:**
    - Trata `docs/backlog/audit-proposals.md` como buzón de solo lectura; nunca modifiques código directamente desde allí salvo promoción explícita a `pending.md`.
-5. **SEGURIDAD Y DEPENDABOT (`gh` CLI):**
+6. **SEGURIDAD Y DEPENDABOT (`gh` CLI):**
    - Ante alertas de vulnerabilidades en paquetes, verifica `gh auth status`, diagnostica con `gh api "repos/{owner}/{repo}/dependabot/alerts?state=open"`, `gh pr list --author "app/dependabot"` y el auditor local del ecosistema. Tramita parches compatibles por **Fast-Track (`PATCH`)** bajo `REQ-SEC-*` y valida con `backend-spec check --security`; si exige un upgrade `MAJOR` con cambios en código fuente o contratos, escala a `/spec-plan`.
-6. **SINCRONIZACIÓN GRAPHIFY:** Al pasar todos los tests, si existe `graphify-out/`, ejecuta `graphify update` (o `/graphify . --update`).
 7. **CI/CD Y RELEASES (`backend-deploy`):** Para pipelines, variables por ambiente (`.env.example` + `vars.*`/`secrets.*`) o tags de release, activa `.cursor/skills/backend-deploy/SKILL.md` (`PR -> CI`, `main -> Staging`, `tag vX.Y.Z -> Producción` y auditoría con `gh variable/secret list`).
 <!-- BACKEND-SPEC:END -->

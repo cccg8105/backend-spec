@@ -1,30 +1,30 @@
 # Instrucciones Canónicas para Agentes de IA (`backend-spec` v1.0)
 
-Este proyecto implementa la metodología **`backend-spec` v1.0**. El usuario **no necesita recordar ni ejecutar comandos de terminal manualmente**; el agente actúa como Arquitecto e Ingeniero Backend gobernando el ciclo de desarrollo mediante el **Protocolo Conversacional Gatekeeper de Dos Velocidades**.
+Este proyecto implementa la metodología **`backend-spec` v1.0**. **Autonomía Operativa del Agente:** el usuario **nunca necesita conocer ni ejecutar manualmente** `backend-spec req:new`, `backend-spec sync`, `backend-spec check` ni `backend-spec resolve`; el agente ejecuta el CLI autónomamente en cada punto de control mediante el **Protocolo Conversacional Gatekeeper de Dos Velocidades**.
 
 ---
 
-## 🚦 PROTOCOLO GATEKEEPER DE DOS VELOCIDADES (Ceremonia Adaptativa)
+## PROTOCOLO GATEKEEPER DE DOS VELOCIDADES (Ceremonia Adaptativa)
 
-### 🛑 REGLA DE ORO: PROHIBIDO CODIFICAR SIN TRAZABILIDAD EN EL BACKLOG
-**Nunca modifiques código fuente (`src/`, `app/`, `internal/`) sin que exista un requerimiento registrado en `docs/backlog/pending.md` y aprobado por el usuario.** El hook Git `pre-commit` (`backend-spec check --staged`) bloqueará cualquier *commit fantasma*.
+### REGLA DE ORO: PROHIBIDO CODIFICAR SIN TRAZABILIDAD EN EL BACKLOG
+**Nunca modifiques código fuente (`src/`, `app/`, `internal/`) sin que exista un requerimiento registrado en `docs/backlog/pending.md` y aprobado por el usuario.** Los hooks `PreToolUse` y Git `pre-commit` (`backend-spec check --staged`) bloquearán cualquier edición o *commit fantasma*, y el hook `Stop` validará el estado del proyecto al cerrar el turno.
 
 Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `docs/backlog/versioning-strategy.md`:
 
 | Tipo de Cambio | Impacto | Carril Activado | Ceremonia Requerida |
 | :--- | :--- | :--- | :--- |
-| Nuevos endpoints, reglas de negocio, tablas, *breaking changes* o upgrade `MAJOR` de dependencias que altere código fuente | `MAJOR` / `MINOR` | **Carril Completo** | Entrevista (`/grill-me`) -> Enriquecer o crear Caso de Uso con YAML Frontmatter + Mermaid + Heurística OCL -> `docs/technical/` (`api-contracts.md`, `database-model.md`, `component-design.md`) -> `pending.md` + Detalle de Cambio (`--with-change-spec` -> `docs/backlog/changes/REQ-*.md`) -> Test *Spec-First* -> Gatekeeper `/plan` -> `Checklist Pre-Resolve` (consolidar Documentos Vivos). |
-| Corrección de bug, condición de carrera, optimización, refactor interno o parche de seguridad Dependabot compatible en manifiesto/lockfile sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`), salvo que el fix descubra un caso borde o `[EX-XX]` (en cuyo caso pasa `--uc` para enriquecer el `UC-*` existente). Registra bloque compacto en `pending.md` (ej. dominio `sec`), ejecuta diagnóstico (`/diagnose` o `gh` + auditor local) + test de regresión en rojo, pide confirmación rápida, aplica el fix y confirma `Pre-Resolve`. |
+| Nuevos endpoints, reglas de negocio, tablas, *breaking changes* o upgrade `MAJOR` de dependencias que altere código fuente | `MAJOR` / `MINOR` | **Carril Completo** | 1. Entrevista (`/grill-me`) -> 2. Enriquecer/Crear `UC-*` + `docs/technical/` -> 3. Registrar `REQ-*` en `pending.md` (`--with-change-spec`) -> 4. Pruebas *Spec-First* (en rojo) -> 5. `backend-spec sync && backend-spec check` -> 6. Gatekeeper `/plan` (Aprobación) -> Tramo común (Pasos 7-12). |
+| Corrección de bug, condición de carrera, optimización, refactor interno o parche de seguridad Dependabot compatible en manifiesto/lockfile sin alterar contratos ni BD | `PATCH` | **Carril Fast-Track (Micro-Spec)** | 1. Bloque compacto en `pending.md` + `backend-spec sync` -> 2. `/diagnose` (o `gh` + auditor local) + test de regresión en rojo -> 3. Confirmación breve -> Tramo común (Pasos 7-12). **Omite** crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`), salvo que el fix descubra un caso borde o `[EX-XX]` (pasa `--uc`). |
 
 ---
 
-## 🏗️ FLUJO DEL CARRIL COMPLETO (`MAJOR` / `MINOR`)
+## FLUJO DEL CARRIL COMPLETO (`MAJOR` / `MINOR`, Pasos 1-6)
 
 ### Paso 1: Diagnóstico de Impacto y Entrevista (`/grill-me`)
 1. Consulta `docs/functional/index.md` y `docs/technical/index.md` (carga únicamente los documentos afectados).
 2. Si existen ambigüedades, formula preguntas concretas sobre validaciones de entrada, reglas invariantes (`[BR-*]`), garantías operativas (idempotencia, concurrencia, RBAC) e impacto en persistencia.
 
-### Paso 2: Especificación Viva, YAML Frontmatter & OCL
+### Paso 2: Enriquecer/Crear `UC-*` + `docs/technical/` (Especificación Viva & OCL)
 1. **Funcional (Regla "Enriquecer antes de crear"):** Consulta primero `docs/functional/index.md`. Si ya existe un `UC-*` que cubre el flujo del dominio, **enriquécelo** en su propio archivo (añadiendo `[BR-XX]`, `[EX-XX]`, campos E/S o delta de Mermaid) en lugar de crear un `UC-*` nuevo. Crea `docs/functional/use-cases/UC-[DOMINIO]-[NUM]-[slug].md` desde `.spec/templates/_template_use_case.md` únicamente cuando sea una capacidad de negocio nueva (incluyendo *YAML Frontmatter*, diagrama Mermaid, tablas Inputs/Outputs y reglas `[BR-XX]`).
 2. **Evaluación Autónoma OCL:** Aplica la Matriz Heurística OCL (ver abajo) apoyándote en `.spec/templates/ocl-guidelines.md`.
 3. **Técnica y Contratos Operativos:** Actualiza según corresponda:
@@ -33,21 +33,36 @@ Ante cualquier solicitud del usuario, clasifica primero su impacto consultando `
    - `docs/technical/api-contracts.md` (endpoints HTTP/gRPC, eventos asíncronos, idempotencia, concurrencia/aislamiento, RBAC y SLAs).
 4. **Historial Rolling Window:** Actualiza `## Historial de Revisiones` manteniendo **máximo 3 filas** por documento vivo.
 
-### Paso 3: Registro en Backlog, Detalle de Cambio (Capa 3) y Sincronización
-1. Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` ejecutando `backend-spec req:new ... --version v0.X.0 --with-change-spec` para crear el Detalle de Cambio en `docs/backlog/changes/REQ-*.md` (desde `.spec/templates/_template_change_spec.md`) y enlazar `- **Detalle de Cambio:**`, declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`). En `MAJOR`/`MINOR`, `backend-spec check` exige `- **Detalle de Cambio:**`.
-   - **Regla Greenfield de Trazabilidad e Iteraciones:** Todo caso de uso `UC-*.md` creado debe quedar vinculado a su correspondiente `REQ-*` en `docs/backlog/pending.md` (no dejes casos de uso huérfanos sin requerimiento). Propón iteraciones claras por `Versión Objetivo` (`v0.2.0` para el MVP y `v0.3.0`+ para siguientes iteraciones) agrupando los `REQ-*` bajo `## Milestone v0.X.0` mediante `--version v0.X.0`.
-2. Ejecuta `backend-spec sync` y `backend-spec check --strict-backlog` (o `backend-spec check`) para asegurar que catálogos, esquemas JSON, Detalle de Cambio y cobertura `UC-* -> REQ-*` estén en verde.
+### Paso 3: Registrar `REQ-*` en `pending.md` (`--with-change-spec`)
+Registra `[REQ-DOMINIO-XXX]` en `docs/backlog/pending.md` ejecutando `backend-spec req:new ... --version v0.X.0 --with-change-spec` para crear el Detalle de Cambio en `docs/backlog/changes/REQ-*.md` (desde `.spec/templates/_template_change_spec.md`) y enlazar `- **Detalle de Cambio:**`, declarando `Prioridad`, `Tipo`, `Versión Objetivo`, referencias reales y `Fronteras y Artefactos` (`[NEW]`, `[MODIFY]`, `[DELETE]`). En `MAJOR`/`MINOR`, `backend-spec check` exige `- **Detalle de Cambio:**`.
+- **Regla Greenfield de Trazabilidad e Iteraciones:** Todo caso de uso `UC-*.md` creado debe quedar vinculado a su correspondiente `REQ-*` en `docs/backlog/pending.md` (no dejes casos de uso huérfanos sin requerimiento). Propón iteraciones claras por `Versión Objetivo` (`v0.2.0` para el MVP y `v0.3.0`+ para siguientes iteraciones) agrupando los `REQ-*` bajo `## Milestone v0.X.0` mediante `--version v0.X.0`.
 
-### Paso 4: Puerta de Enlace (`/plan`)
+### Paso 4: Pruebas Spec-First (en rojo)
+Escribe los esqueletos o casos de prueba *Spec-First* (`@spec`, `@req`, `@businessRule`) reflejando criterios de aceptación y postcondiciones OCL, verificando que fallen (estado rojo) antes de implementar la lógica productiva.
+
+### Paso 5: `backend-spec sync && backend-spec check`
+Ejecuta de forma autónoma `backend-spec sync && backend-spec check` (y `--strict-backlog` cuando corresponda en planificación de hitos) para confirmar que catálogos, esquemas JSON, Detalle de Cambio y trazabilidad `UC-* -> REQ-*` estén en verde.
+
+### Paso 6: Gatekeeper `/plan` (Aprobación)
 Presenta el plan de implementación acotado a las fronteras del `REQ-*` y **detén la ejecución hasta recibir aprobación explícita del usuario**.
 
 ---
 
-## ⚡ FLUJO DEL CARRIL FAST-TRACK (`PATCH` / Hotfix)
-1. Confirma que el cambio **no modifica contratos públicos de E/S ni esquemas de base de datos**.
-2. Registra el bloque `REQ-[DOMINIO]-[XXX]` con `Tipo: Hotfix / Fix (PATCH - Fast-Track)` en `docs/backlog/pending.md` (`backend-spec req:new "Título" --domain X --impact PATCH`). Usa `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o pasa `--uc <ruta-UC>` cuando el fix descubra un caso borde o excepción `[EX-XX]` que deba enriquecer un `UC-*` existente (opcionalmente añade `--with-change-spec` si el diagnóstico requiere plan táctico en `docs/backlog/changes/`).
-3. Solicita confirmación breve del usuario indicando los archivos exactos a tocar.
-4. Aplica el protocolo `/diagnose`: reproduce, aísla, formula hipótesis y escribe primero el test de regresión que falla capturando el bug (Red). Aplica la corrección mínima, verifica la suite completa + `backend-spec check` y confirma el **Checklist Pre-Resolve** (enriqueciendo el `UC-*` si se pasó `--uc` y actualizando `docs/technical/` si aplica).
+## FLUJO DEL CARRIL FAST-TRACK (`PATCH` / Hotfix, Pasos 1-3)
+Confirma primero que el cambio **no modifica contratos públicos de E/S ni esquemas de base de datos**:
+1. **Bloque compacto en `pending.md` + `backend-spec sync`:** Registra `REQ-[DOMINIO]-[XXX]` con `Tipo: Hotfix / Fix (PATCH - Fast-Track)` en `docs/backlog/pending.md` (`backend-spec req:new "Título" --domain X --impact PATCH`) y ejecuta `backend-spec sync`. Usa `Referencia Funcional: N/A (PATCH / Fast-Track)` por defecto, o pasa `--uc <ruta-UC>` cuando el fix descubra un caso borde o excepción `[EX-XX]` (y `--with-change-spec` opcional si requiere plan táctico en `docs/backlog/changes/`).
+2. **`/diagnose` (o `gh` + auditor local) + test de regresión en rojo:** Reproduce, aísla, formula hipótesis y escribe primero el test de regresión que falla capturando el bug (Red). Para parches de seguridad, diagnostica con `gh` y el auditor local del ecosistema.
+3. **Confirmación breve:** Solicita confirmación rápida del usuario indicando los archivos exactos a tocar en `Fronteras y Artefactos` y continúa con el **Tramo Común (Pasos 7-12)**.
+
+---
+
+## TRAMO COMÚN DE EJECUCIÓN Y CIERRE (Pasos 7-12)
+7. **Implementación acotada a `Fronteras y Artefactos`:** Modifica únicamente los archivos declarados en el `REQ-*` activo. Si el hook `PreToolUse` bloquea una edición, registra o actualiza el `REQ-*` y su versión SemVer en `docs/backlog/pending.md`; **nunca evadas el hook**.
+8. **Pruebas en bucle hasta 100% en verde:** Ejecuta la suite de pruebas del proyecto en bucle hasta que pase al 100% (si fallan, vuelve al paso 7).
+9. **`/code-review` + Checklist `Pre-Resolve` + criterios `[x]`:** Realiza `/code-review` del diff, ejecuta el **Checklist `Pre-Resolve`** (enriquecer docs vivos funcionales `UC-*` cuando no sea `N/A` —incluyendo `PATCH` con `--uc`— y técnicos `docs/technical/` impactados manteniendo `<= 3` filas en `## Historial de Revisiones`, o declarar `Sin impacto`), y marca los criterios cumplidos `[x]` en `docs/backlog/pending.md` (y `status: Completado` en `docs/backlog/changes/<REQ-ID>.md` si aplica).
+10. **Sincronización, validación y Graphify condicional:** Ejecuta `backend-spec sync && backend-spec check` (y `--security` si aplica). **Graphify condicional:** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
+11. **Resolución autónoma:** Ejecuta `backend-spec resolve <REQ-ID>` (añadiendo `--bump` solo al completar la versión del hito).
+12. **Confirmación de cierre y hook `Stop`:** Confirma que `docs/backlog/pending.md` quedó limpio y el requerimiento archivado en `docs/backlog/changelog.md` (con validación automática del hook `Stop` al cerrar el turno).
 
 ---
 
@@ -80,14 +95,10 @@ Si una solicitud de cambio toca un dominio que figura en `docs/functional/index.
 
 ---
 
-## 🕸️ CICLO OBLIGATORIO DE GRAPHIFY
+## CICLO CONDICIONAL DE GRAPHIFY
 1. **Antes de Modificar:** Si existe `graphify-out/graph.json`, consulta dependencias con `graphify query "..."` o `graphify path "Origen" "Destino"`.
-2. **Después de Implementar y Pasar Tests:** Actualiza incrementalmente el grafo ejecutando en terminal:
-   ```bash
-   graphify update
-   ```
-   *(O invocando la skill del agente `/graphify . --update`)*. Respeta siempre `.graphifyignore`.
-3. **Checklist `Pre-Resolve` (Documentos Vivos Funcionales y Técnicos):** Antes de ejecutar `backend-spec resolve`, consolida el delta de `docs/backlog/changes/<REQ-ID>.md` revisando tanto los **Documentos Vivos Funcionales** (`Referencia Funcional` cuando no sea `N/A`, incluyendo `PATCH` con `--uc` si reveló un caso borde o `[EX-XX]`) como las **Referencias Técnicas** del `REQ-*` en `docs/technical/` (manteniendo `## Historial de Revisiones` <= 3 filas), o confirma explícitamente `Sin impacto` donde corresponda.
+2. **Después de Implementar y Pasar Tests (Paso 10):** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
+3. **Checklist `Pre-Resolve` (Paso 9 — Documentos Vivos Funcionales y Técnicos):** Antes de ejecutar `backend-spec resolve`, consolida el delta de `docs/backlog/changes/<REQ-ID>.md` revisando tanto los **Documentos Vivos Funcionales** (`Referencia Funcional` cuando no sea `N/A`, incluyendo `PATCH` con `--uc` si reveló un caso borde o `[EX-XX]`) como las **Referencias Técnicas** del `REQ-*` en `docs/technical/` (manteniendo `## Historial de Revisiones` <= 3 filas), o confirma explícitamente `Sin impacto` donde corresponda.
 
 ---
 

@@ -232,6 +232,7 @@ domains:
 
 hooks:
   pre_tool_use_mode: "deny"
+  stop_check_enabled: true
 
 paths:
   functional_docs: "docs/functional"
@@ -275,7 +276,8 @@ paths:
                 )
                 if script_status in ("CREATED", "UPDATED"):
                     print(
-                        f"[OK] Hook guardia Antigravity instalado: .agents/hooks/spec_backlog_guard.py ({script_status})"
+                        "[OK] Hooks Antigravity instalados: "
+                        f".agents/hooks/spec_backlog_guard.py y spec_stop_check.py ({script_status})"
                     )
                 if json_status == "SKIPPED_INVALID_JSON":
                     print(
@@ -311,7 +313,8 @@ paths:
                 )
                 if script_status in ("CREATED", "UPDATED"):
                     print(
-                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                        "[OK] Hooks compartidos instalados: "
+                        f".spec/hooks/spec_backlog_guard.py y spec_stop_check.py ({script_status})"
                     )
                 if json_status == "SKIPPED_INVALID_JSON":
                     print(
@@ -345,7 +348,8 @@ paths:
                 )
                 if script_status in ("CREATED", "UPDATED"):
                     print(
-                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                        "[OK] Hooks compartidos instalados: "
+                        f".spec/hooks/spec_backlog_guard.py y spec_stop_check.py ({script_status})"
                     )
                 if json_status == "SKIPPED_INVALID_JSON":
                     print(
@@ -363,7 +367,8 @@ paths:
                 )
                 if script_status in ("CREATED", "UPDATED"):
                     print(
-                        f"[OK] Hook guardia compartido instalado: .spec/hooks/spec_backlog_guard.py ({script_status})"
+                        "[OK] Hooks compartidos instalados: "
+                        f".spec/hooks/spec_backlog_guard.py y spec_stop_check.py ({script_status})"
                     )
                 if json_status in ("CREATED", "UPDATED"):
                     print(

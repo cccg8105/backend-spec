@@ -1,7 +1,7 @@
 <!-- BACKEND-SPEC:START -->
 # Regla de Trabajo: backend-spec v1.0 (Google Antigravity)
 
-Este proyecto opera bajo **`backend-spec` v1.0**. El agente gobierna el desarrollo integrando los Slash Commands nativos de Antigravity con un **Protocolo Gatekeeper de Dos Velocidades**.
+Este proyecto opera bajo **`backend-spec` v1.0**. **Autonomía Operativa del Agente:** el usuario nunca necesita conocer ni ejecutar manualmente `backend-spec req:new`, `backend-spec sync`, `backend-spec check` ni `backend-spec resolve`; el agente los ejecuta autónomamente en cada punto de control integrando los Slash Commands nativos de Antigravity con el **Protocolo Gatekeeper de Dos Velocidades**.
 
 ---
 
@@ -12,31 +12,35 @@ Este proyecto opera bajo **`backend-spec` v1.0**. El agente gobierna el desarrol
 | **`/grill-me`** | **Entrevista (`MAJOR`/`MINOR`)** | Formula preguntas estructuradas ante ambigüedades en reglas de negocio, contratos API o RNFs (idempotencia, concurrencia, RBAC). |
 | **`/boost`** | **Impacto `MAJOR`** | Activa razonamiento profundo ante *breaking changes*, migraciones delicadas o concurrencia financiera. |
 | **`/plan`** | **Gatekeeper (`MAJOR`/`MINOR`)** | Genera el artefacto de plan (`RequestFeedback: true`) heredando las fronteras del `REQ-*`. Espera aprobación antes de tocar código fuente. |
-| **`/goal`** | **Ejecución de Milestones** | Ejecuta secuencialmente múltiples `REQ-*` verificando pruebas, `backend-spec check` y `spec resolve`. |
+| **`/goal`** | **Ejecución de Milestones** | Ejecuta secuencialmente múltiples `REQ-*` verificando pruebas, `backend-spec check` y `backend-spec resolve`. |
 | **`/compact`** | **Gestión de Contexto** | Compacta sesiones largas preservando el `REQ-*` activo y los enlaces a `docs/`. |
 
 ---
 
-## Protocolo de Dos Velocidades
+## Protocolo de Dos Velocidades (Flujo Autónomo de 12 Pasos)
 
-### 1. Carril Completo (`MAJOR` / `MINOR` — Nuevas funcionalidades o cambios de contrato)
-1. **No codificar directamente:** Revisa `docs/functional/index.md` y `docs/technical/index.md`.
-2. **Aterrizaje (`/grill-me`):** Aclara reglas `[BR-*]`, excepciones y garantías operativas.
-3. **Especificación Viva + YAML Frontmatter + OCL:**
-   - Crea/actualiza el caso de uso en `docs/functional/use-cases/` usando `.spec/templates/_template_use_case.md` (con YAML Frontmatter y Mermaid).
-   - Aplica bloques OCL (`pre`/`post`/`inv`) automáticamente en lógica financiera, cupos o máquinas de estado; omítelos en CRUDs simples.
-   - Actualiza `docs/technical/` (`database-model.md`, `component-design.md`, `api-contracts.md`) y su tabla Rolling Window (máx. 3 filas).
-   - Genera esqueleto BDD *Spec-First* (`@spec`, `@req`, `@businessRule`).
-4. **Backlog + Validación:** Registra el `REQ-*` en `docs/backlog/pending.md`, ejecuta `backend-spec sync` y `backend-spec check`.
-5. **Gatekeeper `/plan`:** Presenta el plan interactivo y espera confirmación antes de modificar código.
+### 1. Carril Completo (`MAJOR` / `MINOR` — Pasos 1-6)
+1. **Entrevista (`/grill-me`):** Revisa `docs/functional/index.md` y `docs/technical/index.md`, y aclara reglas `[BR-*]`, excepciones y garantías operativas.
+2. **Enriquecer/Crear `UC-*` + `docs/technical/`:**
+   - Crea o enriquece el caso de uso en `docs/functional/use-cases/` desde `.spec/templates/_template_use_case.md` (YAML Frontmatter + Mermaid + OCL heurístico en lógica financiera/cupos/estados).
+   - Actualiza `docs/technical/` (`database-model.md`, `component-design.md`, `api-contracts.md`) manteniendo `<= 3` filas en `## Historial de Revisiones`.
+3. **Registrar `REQ-*` en `pending.md` (`--with-change-spec`):** Ejecuta `backend-spec req:new ... --version v0.X.0 --with-change-spec` declarando fronteras exactas.
+4. **Pruebas Spec-First (en rojo):** Genera esqueletos/pruebas BDD (`@spec`, `@req`, `@businessRule`) que fallen antes de implementar.
+5. **`backend-spec sync && backend-spec check`:** Sincroniza catálogos y valida esquemas, enlaces y `Detalle de Cambio`.
+6. **Gatekeeper `/plan` (Aprobación):** Presenta el plan interactivo y espera confirmación antes de modificar código fuente.
 
-### 2. Carril Fast-Track (`PATCH` / Hotfix — Corrección de bugs sin alterar contratos ni BD)
-1. Omite crear casos de uso o diagramas Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)`).
-2. Registra el bloque `REQ-* (PATCH)` compacto en `docs/backlog/pending.md` delimitando archivos afectados y ejecuta `backend-spec sync`.
-3. Pide confirmación breve, crea el test de regresión en rojo, aplica la corrección y valida con tests + `backend-spec check`.
+### 2. Carril Fast-Track (`PATCH` / Hotfix — Pasos 1-3)
+1. **Bloque compacto en `pending.md` + `backend-spec sync`:** Omite crear casos de uso o Mermaid nuevos (`Referencia Funcional: N/A (PATCH / Fast-Track)` o `--uc <ruta-UC>` si descubre caso borde/`[EX-XX]`), registra `REQ-* (PATCH)` y ejecuta `backend-spec sync`.
+2. **`/diagnose` (o `gh` + auditor local) + test de regresión en rojo:** Aísla el defecto y crea el test de regresión que falla antes de editar código.
+3. **Confirmación breve:** Confirma con el usuario los archivos exactos a modificar y continúa con el Tramo Común.
 
-### 3. Sincronización Post-Implementación con Graphify
-- Si existe `graphify-out/`, ejecuta `graphify update` en consola (o invoca `/graphify . --update`) tras pasar las pruebas.
+### 3. Tramo Común de Ejecución y Cierre (Pasos 7-12)
+7. **Implementación acotada a `Fronteras y Artefactos`:** Si el hook `PreToolUse` bloquea, registra o actualiza el `REQ-*` y su versión SemVer en `pending.md`; nunca evadas el hook.
+8. **Pruebas en bucle hasta 100% en verde:** Si alguna prueba falla, vuelve al paso 7.
+9. **`/code-review` + Checklist `Pre-Resolve` + criterios `[x]`:** Revisa el diff, enriquece docs vivos funcionales `UC-*` y técnicos `docs/technical/` impactados manteniendo `<= 3` filas en `## Historial de Revisiones` (o declara `Sin impacto`), y marca criterios `[x]` en `pending.md` (y `status: Completado` en `docs/backlog/changes/<REQ-ID>.md` si aplica).
+10. **Validación CLI y Graphify condicional:** Ejecuta `backend-spec sync && backend-spec check` (y `--security` si aplica). Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
+11. **Resolución autónoma:** Ejecuta `backend-spec resolve <REQ-ID>` (añadiendo `--bump` solo al completar la versión del hito).
+12. **Confirmación y hook `Stop`:** Confirma `pending.md` limpio + archivado en `docs/backlog/changelog.md` (con validación automática del hook `Stop` al cerrar el turno).
 
 ### 4. Gobernanza Brownfield y Expansión Progresiva
 - En repositorios existentes, consulta `.spec/bootstrap-report.md` para continuar la checklist de progreso de la skill `backend-spec-bootstrap`.

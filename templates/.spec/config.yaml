@@ -28,6 +28,7 @@ paths:
   technical_docs: "docs/technical"
   backlog: "docs/backlog"
 
-# Hooks PreToolUse (guardia de backlog antes de editar código fuente)
+# Hooks PreToolUse y Stop (guardia de backlog y validacion automatica al cierre del turno)
 hooks:
   pre_tool_use_mode: "deny" # deny | ask | off
+  stop_check_enabled: true # true | false
