@@ -3,7 +3,10 @@ import re
 import subprocess
 from pathlib import Path
 
-from backend_spec.commands.sync_index_cmd import run_sync_index
+from backend_spec.commands.sync_index_cmd import (
+    collect_active_requirements,
+    run_sync_index,
+)
 from backend_spec.detector.version_extractor import (
     compare_versions,
     compute_next_milestone,
@@ -79,11 +82,22 @@ def run_resolve(
     req_block = re.sub(r"(?:\r?\n---\s*)+\Z", "", req_block).strip()
 
     v_match = re.search(r"-\s*\*\*Versión Objetivo:\*\*\s*`?([^\n`]+)`?", req_block)
-    target_version = v_match.group(1).strip() if v_match else "v0.1.0"
-    if not target_version.startswith("v"):
-        target_version = f"v{target_version}"
+    raw_target = v_match.group(1).strip() if v_match else "v0.1.0"
+    clean_target = raw_target.lstrip("vV")
+    target_version = f"v{clean_target}" if clean_target else "v0.1.0"
 
     run_sync_index(project_root)
+
+    def _norm_ver(raw: str) -> str:
+        cleaned = (raw or "").strip().lstrip("vV")
+        return f"v{cleaned}" if cleaned else ""
+
+    release_ver = _norm_ver(target_version)
+    remaining_in_milestone = sum(
+        1
+        for r in collect_active_requirements(pending_file.parent)
+        if _norm_ver(str(r.get("target_version") or "")) == release_ver
+    )
 
     # 2. Agregar a changelog.md SIN duplicar cabecera ### [REQ-ID]
     changelog_content = changelog_file.read_text(encoding="utf-8")
@@ -211,6 +225,20 @@ def run_resolve(
             print(
                 f"[INFO] Checklist Pre-Resolve (Referencias Tecnicas a confirmar/actualizar): {raw_tech_refs}"
             )
+
+    is_semver = bool(re.match(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$", release_ver))
+    if is_semver and (auto_bump or remaining_in_milestone == 0):
+        print(
+            f"[RELEASE-HINT] Hito {release_ver} listo para corte de release.\n"
+            "Si ya integraste los cambios en 'main' y deseas publicar:\n"
+            f'  1. git tag -a {release_ver} -m "Release {release_ver}"\n'
+            "  2. git push origin main --follow-tags\n"
+            f"  3. gh release create {release_ver} --generate-notes"
+        )
+    elif remaining_in_milestone > 0 and not auto_bump:
+        print(
+            f"[INFO] Quedan {remaining_in_milestone} requerimiento(s) activo(s) en {release_ver} antes del corte de release."
+        )
 
     print(f"\n[OK] {req_id} resuelto y auditado correctamente.\n")
     return True
