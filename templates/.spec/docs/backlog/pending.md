@@ -8,4 +8,9 @@
 
 ---
 
+<!-- SYNC:ITEMS:START -->
+<!-- SYNC:ITEMS:END -->
+
+---
+
 ## Milestone {{MILESTONE_VERSION}}

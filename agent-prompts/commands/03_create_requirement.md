@@ -6,9 +6,10 @@
 1. Consulta `docs/backlog/versioning-strategy.md` para clasificar el impacto y el carril:
    - `MAJOR` / `MINOR` -> **Carril Completo** (exige caso de uso funcional existente o nuevo, referencias técnicas existentes y `- **Detalle de Cambio:**` generado con `--with-change-spec` en `docs/backlog/changes/<REQ-ID>.md`).
    - `PATCH` -> **Carril Fast-Track** (permite `Referencia Funcional: N/A (PATCH / Fast-Track)` si no cambia comportamiento contratado; si el bug descubre un caso borde o excepción `[EX-XX]`, pasa `--uc <ruta-UC>` para conservar y enriquecer el `UC-*` existente).
-2. Asigna un ID único `REQ-[DOMINIO]-[NUMERO]` verificando tanto `pending.md` como `changelog.md` ejecutando `backend-spec req:new ... --version v0.X.0 [--with-change-spec]`.
-   - En `MAJOR` / `MINOR`, pasa siempre `--with-change-spec` para crear `docs/backlog/changes/<REQ-ID>.md` desde `.spec/templates/_template_change_spec.md` y enlazar `- **Detalle de Cambio:**` en `pending.md` (`backend-spec check` lo valida de forma estricta).
-   - En proyectos Greenfield, todo `UC-*.md` creado debe quedar vinculado a su `REQ-*` en `docs/backlog/pending.md` agrupado por iteración (`v0.2.0` MVP, `v0.3.0`+ siguientes iteraciones).
+2. Asigna un ID único `REQ-[DOMINIO]-[NUMERO]` verificando `pending.md`, `docs/backlog/items/*.md` y `changelog.md` ejecutando `backend-spec req:new ... --version v0.X.0 [--with-change-spec] [--per-file]`.
+   - **Modo `single-file` vs. `--per-file` (`multi-file`):** Por defecto (`single-file`), el requerimiento se inserta inline en `docs/backlog/pending.md`. Con `--per-file` (alias `--multi-file`, o `backlog.mode: multi-file` en `.spec/config.yaml`), se crea un archivo independiente `docs/backlog/items/<REQ-ID>.md` y `backend-spec sync` actualiza automáticamente el bloque `<!-- SYNC:ITEMS:START/END -->` en `pending.md` agrupado por `## Milestone vX.Y.Z` con el impacto máximo agregado (`MAJOR > MINOR > PATCH`) para determinar el próximo bump SemVer.
+   - En `MAJOR` / `MINOR`, pasa siempre `--with-change-spec` para crear `docs/backlog/changes/<REQ-ID>.md` desde `.spec/templates/_template_change_spec.md` y enlazar `- **Detalle de Cambio:**` en el requerimiento (`backend-spec check` lo valida de forma estricta).
+   - En proyectos Greenfield, todo `UC-*.md` creado debe quedar vinculado a su `REQ-*` en `docs/backlog/pending.md` (o `docs/backlog/items/`) agrupado por iteración (`v0.2.0` MVP, `v0.3.0`+ siguientes iteraciones).
 3. Declara obligatoriamente:
    - **Prioridad:** `P1`, `P2` o `P3`.
    - **Tipo:** `Feature (MAJOR|MINOR)` o `Hotfix / Fix (PATCH - Fast-Track)`.

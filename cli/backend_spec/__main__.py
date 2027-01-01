@@ -153,6 +153,14 @@ def main():
         default=None,
         help="Promueve un hallazgo de docs/backlog/audit-proposals.md (ej. AUDIT-CORE-001) a requerimiento",
     )
+    new_req_parser.add_argument(
+        "--per-file",
+        "--multi-file",
+        dest="per_file",
+        action="store_true",
+        default=None,
+        help="Crea el requerimiento en docs/backlog/items/<REQ-ID>.md (también configurable con backlog.mode: multi-file en .spec/config.yaml)",
+    )
     new_req_parser.add_argument("--dir", default=".", help="Directorio del proyecto")
 
     # Command: check
@@ -254,6 +262,7 @@ def main():
             fast_track=args.fast_track,
             from_audit=args.from_audit,
             with_change_spec=args.with_change_spec,
+            per_file=args.per_file,
         )
         if not req_id:
             sys.exit(1)

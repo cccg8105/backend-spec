@@ -6,6 +6,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 from backend_spec import __version__
+from backend_spec.commands.sync_index_cmd import (
+    collect_active_requirements,
+    render_pending_items_block,
+)
 from backend_spec.validator.schema_validator import (
     count_rolling_history_rows,
     extract_requirement_data,
@@ -133,15 +137,7 @@ def _is_valid_semver_target(value: str) -> bool:
 
 
 def _parse_active_requirements(pending_file: Path) -> List[Dict[str, Any]]:
-    content = re.sub(
-        r"```.*?```", "", pending_file.read_text(encoding="utf-8"), flags=re.DOTALL
-    )
-    raw_blocks = re.findall(
-        r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-        content,
-        re.DOTALL,
-    )
-    return [extract_requirement_data(block) for block in raw_blocks]
+    return collect_active_requirements(pending_file.parent)
 
 
 def evaluate_guard_path(
@@ -169,10 +165,10 @@ def evaluate_guard_path(
     if not _is_source_code_path(rel_posix):
         return {"decision": "allow"}
 
-    pending_file = project_root / "docs" / "backlog" / "pending.md"
+    backlog_dir = project_root / "docs" / "backlog"
     active_reqs: List[Dict[str, Any]] = []
-    if pending_file.is_file():
-        active_reqs = _parse_active_requirements(pending_file)
+    if backlog_dir.is_dir():
+        active_reqs = collect_active_requirements(backlog_dir)
 
     if not active_reqs:
         return {
@@ -371,13 +367,18 @@ def audit_github_dependabot_alerts(
 
 
 def _collect_backlog_uc_references(docs_dir: Path) -> Tuple[Set[str], Set[str]]:
-    """Recolecta rutas posix e IDs UC-* declarados en pending.md y changelog.md."""
+    """Recolecta rutas posix e IDs UC-* declarados en pending.md, items/*.md y changelog.md."""
     covered_paths: Set[str] = set()
     covered_ids: Set[str] = set()
     backlog_files = [
         docs_dir / "backlog" / "pending.md",
         docs_dir / "backlog" / "changelog.md",
     ]
+    items_dir = docs_dir / "backlog" / "items"
+    if items_dir.is_dir():
+        for item_file in sorted(items_dir.glob("*.md")):
+            if not item_file.name.startswith("_") and item_file.name != "index.md":
+                backlog_files.append(item_file)
     for bf in backlog_files:
         if not bf.exists():
             continue
@@ -519,6 +520,45 @@ def run_check(
     if not pending_file.exists():
         errors.append("Falta el archivo obligatorio docs/backlog/pending.md")
     else:
+        _check_markdown_links(pending_file, errors)
+        backlog_dir = pending_file.parent
+        items_dir = backlog_dir / "items"
+        if items_dir.is_dir():
+            for item_file in sorted(items_dir.glob("*.md")):
+                if not item_file.name.startswith("_") and item_file.name != "index.md":
+                    _check_markdown_links(item_file, errors)
+
+        pending_raw = pending_file.read_text(encoding="utf-8")
+        sync_match = re.search(
+            r"<!--\s*SYNC:ITEMS:START\s*-->(.*?)<!--\s*SYNC:ITEMS:END\s*-->",
+            pending_raw,
+            re.DOTALL,
+        )
+        if sync_match:
+            expected_items_block = render_pending_items_block(backlog_dir).strip()
+            actual_items_block = sync_match.group(1).strip()
+            if actual_items_block != expected_items_block:
+                drift_msg = (
+                    "El bloque <!-- SYNC:ITEMS:START/END --> en docs/backlog/pending.md "
+                    "esta desincronizado (ejecuta 'backend-spec sync')."
+                )
+                if strict_backlog:
+                    errors.append(drift_msg)
+                else:
+                    warnings.append(drift_msg)
+        elif items_dir.is_dir() and any(
+            not p.name.startswith("_") and p.name != "index.md"
+            for p in items_dir.glob("*.md")
+        ):
+            drift_msg = (
+                "Existen requerimientos en docs/backlog/items/*.md pero docs/backlog/pending.md "
+                "no contiene marcadores <!-- SYNC:ITEMS:START/END --> (ejecuta 'backend-spec sync')."
+            )
+            if strict_backlog:
+                errors.append(drift_msg)
+            else:
+                warnings.append(drift_msg)
+
         parsed_reqs = _parse_active_requirements(pending_file)
         print(f"[OK] Requerimientos activos analizados en backlog: {len(parsed_reqs)}")
         has_active_reqs = len(parsed_reqs) > 0

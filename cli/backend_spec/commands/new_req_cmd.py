@@ -3,7 +3,10 @@ import re
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-from backend_spec.commands.sync_index_cmd import run_sync_index
+from backend_spec.commands.sync_index_cmd import (
+    run_sync_index,
+    strip_sync_items_and_fenced,
+)
 from backend_spec.validator.schema_validator import locate_framework_asset
 
 
@@ -28,6 +31,29 @@ def _read_config_settings(project_root: Path) -> Dict[str, str]:
         if m:
             defaults[k] = m.group(1).strip()
     return defaults
+
+
+def _read_backlog_mode(project_root: Path) -> str:
+    cfg = project_root / ".spec" / "config.yaml"
+    if not cfg.is_file():
+        return "single-file"
+    raw = cfg.read_text(encoding="utf-8", errors="ignore")
+    block_match = re.search(
+        r"^backlog:\s*(?:#[^\r\n]*)?\r?\n((?:[ \t]+[^\r\n]*\r?\n?)*)",
+        raw,
+        re.MULTILINE,
+    )
+    if not block_match:
+        return "single-file"
+    mode_match = re.search(
+        r"^[ \t]+mode:\s*([^\r\n#]+)",
+        block_match.group(1),
+        re.MULTILINE,
+    )
+    if not mode_match:
+        return "single-file"
+    mode = mode_match.group(1).strip().strip("\"'").lower()
+    return "multi-file" if mode in ("multi-file", "per-file") else "single-file"
 
 
 def _find_audit_proposal(project_root: Path, audit_id: str) -> Optional[Dict[str, str]]:
@@ -91,7 +117,18 @@ def _insert_req_under_milestone(
     header_re = re.compile(
         rf"^##\s+Milestone\s+{re.escape(ver_header)}\b[^\r\n]*", re.MULTILINE
     )
-    header_match = header_re.search(pending_content)
+    # Ignorar coincidencias de ## Milestone dentro de <!-- SYNC:ITEMS:START/END -->
+    sync_span_match = re.search(
+        r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+        pending_content,
+        re.DOTALL,
+    )
+    header_match = None
+    for m in header_re.finditer(pending_content):
+        if sync_span_match and sync_span_match.start() <= m.start() < sync_span_match.end():
+            continue
+        header_match = m
+        break
 
     if not header_match:
         base = pending_content.rstrip()
@@ -195,6 +232,7 @@ def run_new_req(
     fast_track: bool = False,
     from_audit: Optional[str] = None,
     with_change_spec: bool = False,
+    per_file: Optional[bool] = None,
 ) -> Optional[str]:
     project_root = Path(project_root).resolve()
     pending_file = project_root / "docs" / "backlog" / "pending.md"
@@ -222,17 +260,32 @@ def run_new_req(
     changelog_content = (
         changelog_file.read_text(encoding="utf-8") if changelog_file.exists() else ""
     )
+    items_dir = project_root / "docs" / "backlog" / "items"
+    items_history = ""
+    if items_dir.is_dir():
+        items_history = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted(items_dir.glob("*.md"))
+            if not p.name.startswith("_") and p.name != "index.md"
+        )
 
     domain_upper = re.sub(r"[^A-Z0-9]", "", domain.upper()) or "CORE"
-    combined_history = pending_content + "\n" + changelog_content
+    combined_history = pending_content + "\n" + changelog_content + "\n" + items_history
     existing_ids = re.findall(rf"REQ-{domain_upper}-(\d+)", combined_history)
     next_num = max(int(i) for i in existing_ids) + 1 if existing_ids else 1
     req_id = f"REQ-{domain_upper}-{next_num:03d}"
 
     cfg = _read_config_settings(project_root)
     if not target_version:
-        v_match = re.search(r"##\s+Milestone\s+([^\s\n]+)", pending_content)
+        stripped_for_ms = strip_sync_items_and_fenced(pending_content)
+        v_match = re.search(r"##\s+Milestone\s+([^\s\n]+)", stripped_for_ms)
         target_version = v_match.group(1).strip() if v_match else cfg["current_milestone"]
+
+    use_per_file = (
+        bool(per_file)
+        if per_file is not None
+        else (_read_backlog_mode(project_root) == "multi-file")
+    )
 
     is_fast_track = fast_track or (impact.upper() == "PATCH")
     slug = _slugify(title)
@@ -329,10 +382,15 @@ def run_new_req(
 - [ ] Pruebas unitarias (*Spec-First*) pasando al 100%.
 """
 
-    updated_content = _insert_req_under_milestone(
-        pending_content, req_block, target_version
-    )
-    pending_file.write_text(updated_content, encoding="utf-8")
+    if use_per_file:
+        items_dir.mkdir(parents=True, exist_ok=True)
+        item_file = items_dir / f"{req_id}.md"
+        item_file.write_text(req_block.strip() + "\n", encoding="utf-8")
+    else:
+        updated_content = _insert_req_under_milestone(
+            pending_content, req_block, target_version
+        )
+        pending_file.write_text(updated_content, encoding="utf-8")
 
     if from_audit:
         _mark_audit_proposal_promoted(project_root, from_audit, req_id)
@@ -341,7 +399,10 @@ def run_new_req(
     run_sync_index(project_root)
 
     print(f"[OK] Requerimiento creado exitosamente: {req_id}")
-    print("[INFO] Archivo actualizado: docs/backlog/pending.md")
+    if use_per_file:
+        print(f"[INFO] Archivo creado: docs/backlog/items/{req_id}.md")
+    else:
+        print("[INFO] Archivo actualizado: docs/backlog/pending.md")
     if with_change_spec:
         if cs_created:
             print(f"[OK] Detalle de Cambio creado: {change_spec_rel}")

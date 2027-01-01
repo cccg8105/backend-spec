@@ -28,15 +28,53 @@ def run_resolve(
         return False
 
     pending_content = pending_file.read_text(encoding="utf-8")
-
     pattern = rf"(###\s*\[{re.escape(req_id)}\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)"
-    match = re.search(pattern, pending_content, re.DOTALL)
 
-    if not match:
-        print(f"[ERROR] Requerimiento {req_id} no encontrado en pending.md.")
-        return False
+    req_block = None
+    items_dir = docs_dir / "backlog" / "items"
+    matched_item_file = None
 
-    req_block = match.group(1).strip()
+    if items_dir.is_dir():
+        candidate_files = []
+        direct_file = items_dir / f"{req_id}.md"
+        if direct_file.is_file():
+            candidate_files.append(direct_file)
+        for p in sorted(items_dir.glob("*.md")):
+            if p != direct_file and not p.name.startswith("_") and p.name != "index.md":
+                candidate_files.append(p)
+
+        for item_file in candidate_files:
+            item_content = item_file.read_text(encoding="utf-8")
+            item_match = re.search(pattern, item_content, re.DOTALL)
+            if item_match:
+                req_block = item_match.group(1).strip()
+                matched_item_file = item_file
+                remaining = (
+                    item_content[: item_match.start()] + item_content[item_match.end() :]
+                ).strip()
+                if not remaining:
+                    item_file.unlink()
+                else:
+                    item_file.write_text(remaining + "\n", encoding="utf-8")
+                print(
+                    f"[OK] Requerimiento {req_id} retirado de docs/backlog/items/{item_file.name}"
+                )
+                break
+
+    if req_block is None:
+        match = re.search(pattern, pending_content, re.DOTALL)
+        if not match:
+            print(
+                f"[ERROR] Requerimiento {req_id} no encontrado en docs/backlog/items/ ni en pending.md."
+            )
+            return False
+
+        req_block = match.group(1).strip()
+        new_pending = pending_content[: match.start()] + pending_content[match.end() :]
+        new_pending = re.sub(r"\n{3,}", "\n\n", new_pending).rstrip() + "\n"
+        pending_file.write_text(new_pending, encoding="utf-8")
+        print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/pending.md")
+
     # Retirar separadores '---' sobrantes al final del bloque capturado
     req_block = re.sub(r"(?:\r?\n---\s*)+\Z", "", req_block).strip()
 
@@ -44,12 +82,6 @@ def run_resolve(
     target_version = v_match.group(1).strip() if v_match else "v0.1.0"
     if not target_version.startswith("v"):
         target_version = f"v{target_version}"
-
-    # 1. Remover de pending.md y sincronizar índice de backlog
-    new_pending = pending_content[: match.start()] + pending_content[match.end() :]
-    new_pending = re.sub(r"\n{3,}", "\n\n", new_pending).rstrip() + "\n"
-    pending_file.write_text(new_pending, encoding="utf-8")
-    print(f"[OK] Requerimiento {req_id} retirado de docs/backlog/pending.md")
 
     run_sync_index(project_root)
 
