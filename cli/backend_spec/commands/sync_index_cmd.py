@@ -1,11 +1,143 @@
 import re
 from pathlib import Path
-from typing import List, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 from backend_spec.validator.schema_validator import (
     extract_requirement_data,
     extract_use_case_data,
 )
+
+IMPACT_RANK = {"PATCH": 1, "MINOR": 2, "MAJOR": 3}
+PRIO_ORDER = {"P1": 1, "P2": 2, "P3": 3}
+
+
+def strip_sync_items_and_fenced(text: str) -> str:
+    """Elimina bloques cercados y la seccion generada SYNC:ITEMS para no re-parsearlos."""
+    cleaned = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    cleaned = re.sub(
+        r"<!--\s*SYNC:ITEMS:START\s*-->.*?<!--\s*SYNC:ITEMS:END\s*-->",
+        "",
+        cleaned,
+        flags=re.DOTALL,
+    )
+    return cleaned
+
+
+def collect_active_requirements(backlog_dir: Path) -> List[Dict[str, Any]]:
+    """Recolecta requerimientos activos tanto inline en pending.md como en docs/backlog/items/*.md."""
+    backlog_dir = Path(backlog_dir)
+    collected: List[Dict[str, Any]] = []
+    req_pattern = re.compile(
+        r"(###\s*\[REQ-[^\]]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
+        re.DOTALL,
+    )
+
+    pending_file = backlog_dir / "pending.md"
+    if pending_file.is_file():
+        pending_text = strip_sync_items_and_fenced(
+            pending_file.read_text(encoding="utf-8")
+        )
+        for raw_block in req_pattern.findall(pending_text):
+            req_data = extract_requirement_data(raw_block)
+            if not req_data.get("id"):
+                continue
+            req_data["_source"] = "inline"
+            req_data["_file"] = pending_file
+            req_data["_rel_path"] = "pending.md"
+            req_data["_raw_block"] = raw_block.strip()
+            collected.append(req_data)
+
+    items_dir = backlog_dir / "items"
+    if items_dir.is_dir():
+        for item_file in sorted(items_dir.glob("*.md")):
+            if item_file.name.startswith("_") or item_file.name == "index.md":
+                continue
+            item_text = re.sub(
+                r"```.*?```",
+                "",
+                item_file.read_text(encoding="utf-8"),
+                flags=re.DOTALL,
+            )
+            for raw_block in req_pattern.findall(item_text):
+                req_data = extract_requirement_data(raw_block)
+                if not req_data.get("id"):
+                    continue
+                req_data["_source"] = "per_file"
+                req_data["_file"] = item_file
+                req_data["_rel_path"] = f"items/{item_file.name}"
+                req_data["_raw_block"] = raw_block.strip()
+                collected.append(req_data)
+
+    return collected
+
+
+def _requirement_status_label(req_data: Dict[str, Any]) -> str:
+    criteria = req_data.get("acceptance_criteria") or []
+    if criteria and all(c.get("completed") for c in criteria):
+        return "Completado"
+    if any(c.get("completed") for c in criteria):
+        return "En Progreso"
+    return "Pendiente"
+
+
+def _normalize_milestone_label(raw_ver: str) -> str:
+    cleaned = (raw_ver or "").strip()
+    if not cleaned or cleaned.upper() == "N/A":
+        return "N/A"
+    return cleaned if cleaned.startswith(("v", "V")) else f"v{cleaned}"
+
+
+def render_pending_items_block(backlog_dir: Path) -> str:
+    """Renderiza el bloque consolidado SYNC:ITEMS agrupado por Milestone SemVer ascendente."""
+    reqs = collect_active_requirements(backlog_dir)
+    if not reqs:
+        return "_Sin requerimientos pendientes en el milestone actual._"
+
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for req in reqs:
+        ms_label = _normalize_milestone_label(str(req.get("target_version") or ""))
+        grouped.setdefault(ms_label, []).append(req)
+
+    sorted_milestones = sorted(grouped.keys(), key=_semver_sort_key)
+    sections: List[str] = []
+
+    for ms in sorted_milestones:
+        ms_reqs = grouped[ms]
+        max_rank = 0
+        max_impact = "PATCH"
+        for req in ms_reqs:
+            imp = str(req.get("impact_type") or "MINOR").upper()
+            rank = IMPACT_RANK.get(imp, 2)
+            if rank > max_rank:
+                max_rank = rank
+                max_impact = imp if imp in IMPACT_RANK else "MINOR"
+
+        ms_reqs_sorted = sorted(
+            ms_reqs,
+            key=lambda r: (
+                PRIO_ORDER.get(str(r.get("priority") or "P2"), 99),
+                str(r.get("id") or ""),
+            ),
+        )
+        lines = [f"## Milestone {ms} (Impacto máximo: {max_impact})", ""]
+        for req in ms_reqs_sorted:
+            req_id = req["id"]
+            title = req["title"]
+            priority = req.get("priority") or "P2"
+            impact = req.get("impact_type") or "MINOR"
+            status = _requirement_status_label(req)
+            if req.get("_source") == "per_file":
+                rel_link = req["_rel_path"]
+                lines.append(
+                    f"- [`{req_id}`]({rel_link}) — **{title}** (`{priority}`, `{impact}`, {status})"
+                )
+            else:
+                lines.append(
+                    f"- `{req_id}` — **{title}** (`{priority}`, `{impact}`, {status}, inline en `pending.md`)"
+                )
+        sections.append("\n".join(lines))
+
+    return "\n\n".join(sections)
 
 
 def _replace_sync_section(
@@ -111,34 +243,38 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
     synced_reqs = 0
     synced_ucs = 0
 
-    # 1. Sincronizar docs/backlog/index.md desde docs/backlog/pending.md
-    pending_file = docs_dir / "backlog" / "pending.md"
-    backlog_index = docs_dir / "backlog" / "index.md"
+    # 1. Sincronizar docs/backlog/pending.md (SYNC:ITEMS) y docs/backlog/index.md (SYNC:BACKLOG_TABLE)
+    backlog_dir = docs_dir / "backlog"
+    pending_file = backlog_dir / "pending.md"
+    backlog_index = backlog_dir / "index.md"
+    active_reqs = collect_active_requirements(backlog_dir) if backlog_dir.is_dir() else []
 
-    if pending_file.exists() and backlog_index.exists():
+    if pending_file.exists():
         pending_content = pending_file.read_text(encoding="utf-8")
-        stripped_pending = re.sub(r"```.*?```", "", pending_content, flags=re.DOTALL)
-        req_blocks = re.findall(
-            r"(###\s*\[REQ-[A-Z0-9]+-[0-9]+\].*?)(?=###\s*\[REQ-|\n##\s+Milestone|\Z)",
-            stripped_pending,
-            re.DOTALL,
+        has_sync_items = (
+            "<!-- SYNC:ITEMS:START -->" in pending_content
+            and "<!-- SYNC:ITEMS:END -->" in pending_content
         )
+        has_per_file = any(r.get("_source") == "per_file" for r in active_reqs)
+        if has_sync_items or has_per_file:
+            items_block = render_pending_items_block(backlog_dir)
+            updated_pending = _replace_sync_section(
+                pending_content,
+                "ITEMS",
+                r"^#\s+Backlog[^\n]*",
+                items_block,
+            )
+            if updated_pending != pending_content:
+                pending_file.write_text(updated_pending, encoding="utf-8")
+                print("[OK] Sincronizado bloque SYNC:ITEMS en docs/backlog/pending.md")
 
-        prio_order = {"P1": 1, "P2": 2, "P3": 3}
+    if backlog_index.exists():
         entries = []
-        for raw_block in req_blocks:
-            req_data = extract_requirement_data(raw_block)
+        for req_data in active_reqs:
             req_id = req_data["id"]
             if not req_id:
                 continue
-            criteria = req_data["acceptance_criteria"]
-            if criteria and all(c["completed"] for c in criteria):
-                status = "Completado"
-            elif any(c["completed"] for c in criteria):
-                status = "En Progreso"
-            else:
-                status = "Pendiente"
-
+            status = _requirement_status_label(req_data)
             target_ver = (req_data.get("target_version") or "").strip() or "N/A"
             priority = req_data["priority"] or "P2"
             func_ref = req_data["references"]["functional"] or "N/A"
@@ -148,7 +284,7 @@ def run_sync_index(project_root: Path) -> Tuple[int, int]:
                 f"| `{req_id}` | {req_data['title']} | `{target_ver}` | `{req_data['impact_type'] or 'MINOR'}` | "
                 f"`{priority}` | {status} | {func_disp} | {tech_refs} |"
             )
-            sort_key = (_semver_sort_key(target_ver), prio_order.get(priority, 99), req_id)
+            sort_key = (_semver_sort_key(target_ver), PRIO_ORDER.get(priority, 99), req_id)
             entries.append((sort_key, row))
 
         entries.sort(key=lambda item: item[0])

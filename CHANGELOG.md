@@ -19,6 +19,13 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 ## [Unreleased]
 
 ### Added
+- Soporte de backlog `--per-file` (`--multi-file` y `backlog.mode: multi-file` en `.spec/config.yaml`) y sincronización consolidada `<!-- SYNC:ITEMS:START/END -->`:
+  - Nuevo flag `--per-file` / `--multi-file` en `backend-spec req:new` (`__main__.py` y `new_req_cmd.py`) para escribir requerimientos en `docs/backlog/items/<REQ-ID>.md` y ejecutar `run_sync_index` automáticamente.
+  - Nuevas utilidades `collect_active_requirements()` y `render_pending_items_block()` en `sync_index_cmd.py` para consolidar en `<!-- SYNC:ITEMS:START/END -->` de `docs/backlog/pending.md` los requerimientos de `items/*.md` e inline en `pending.md`, agrupados por `## Milestone vX.Y.Z` en orden SemVer ascendente y con cálculo del impacto máximo agregado (`MAJOR > MINOR > PATCH`).
+  - Soporte completo en `resolve_cmd.py` (retiro desde `docs/backlog/items/*.md` o `pending.md` con auto-sync) y `check_cmd.py` (validación de enlaces/esquemas/fronteras en `items/*.md`, `evaluate_guard_path` y detección de desincronización de `SYNC:ITEMS` como `[WARN]` por defecto o `[ERROR]` con `--strict-backlog`).
+  - Marcadores `<!-- SYNC:ITEMS:START/END -->` añadidos en `templates/.spec/docs/backlog/pending.md`, documentación actualizada en `agent-prompts/AGENTS.md`, `agent-prompts/commands/03_create_requirement.md`, `templates/.spec/skills/backend-spec/SKILL.md`, `guides/03-daily-workflow-two-speeds.md` y `guides/04-cli-harnesses-and-contracts.md`.
+  - Reglas operativas del repositorio en `.agents/rules/repo-workflow.md` y backlog interno del framework en `docs/backlog/{pending,index,changelog}.md`.
+  - Nueva suite de pruebas `cli/tests/test_per_file_and_pending_sync.py`.
 - Hook `Stop` multi-harness habilitado por defecto (`spec_stop_check.py`) y alineación total de prompts/reglas/workflows al flujo autónomo de 12 pasos:
   - Nuevos scripts idénticos con saltos de línea LF `templates/.spec/hooks/spec_stop_check.py` y `templates/.agents/hooks/spec_stop_check.py` (100% Python `stdlib`, *fail-open*, parser `--format` seguro que nunca sale con código `2` por flags desconocidos, UTF-8 en `stdin`/`stdout`/`stderr`, timeout `12s`, ejecuta `backend-spec check --dir <project_root>` sin `--strict-backlog`).
   - Guardias anti-bucle estrictas (máx. 1 auto-continuación por turno) para **Antigravity** (`continuationActive`, `terminationReason`), **Claude Code** (`stop_hook_active`, `continuationActive`), **Cursor** (`status`, `loop_count >= 1`, `stop_hook_active`) y **Grok Build** (`stop_hook_active`, `continuationActive`), con formato de respuesta nativo (`continue`, `block`, `followup_message`, exit `2` + `stderr`).
