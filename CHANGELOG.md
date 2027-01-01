@@ -19,6 +19,10 @@ Las versiones se estructuran bajo el esquema `MAJOR.MINOR.PATCH`:
 ## [Unreleased]
 
 ### Added
+- Sugerencia automática de tags y GitHub Releases al cerrar hitos en `backend-spec resolve` (`cli/backend_spec/commands/resolve_cmd.py`, `[REQ-BACK-CORE-001]`):
+  - Emite `[RELEASE-HINT]` con los comandos sugeridos (`git tag -a`, `git push origin main --follow-tags`, `gh release create --generate-notes`) cuando se pasa `--bump` o al resolver el último requerimiento activo de un milestone SemVer `vX.Y.Z`, e informa `[INFO] Quedan N requerimiento(s) activo(s)...` en caso contrario.
+  - Instrucciones en `agent-prompts/AGENTS.md`, `agent-prompts/commands/04_execute_requirement.md` y `guides/03-daily-workflow-two-speeds.md` para proponer al usuario la creación del tag y GitHub Release tras el merge a `main` sin ejecutarlos de forma silenciosa.
+  - Nueva suite de pruebas `cli/tests/test_release_hint.py`.
 - Soporte de backlog `--per-file` (`--multi-file` y `backlog.mode: multi-file` en `.spec/config.yaml`) y sincronización consolidada `<!-- SYNC:ITEMS:START/END -->`:
   - Nuevo flag `--per-file` / `--multi-file` en `backend-spec req:new` (`__main__.py` y `new_req_cmd.py`) para escribir requerimientos en `docs/backlog/items/<REQ-ID>.md` y ejecutar `run_sync_index` automáticamente.
   - Nuevas utilidades `collect_active_requirements()` y `render_pending_items_block()` en `sync_index_cmd.py` para consolidar en `<!-- SYNC:ITEMS:START/END -->` de `docs/backlog/pending.md` los requerimientos de `items/*.md` e inline en `pending.md`, agrupados por `## Milestone vX.Y.Z` en orden SemVer ascendente y con cálculo del impacto máximo agregado (`MAJOR > MINOR > PATCH`).

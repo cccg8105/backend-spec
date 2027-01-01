@@ -90,7 +90,7 @@ Aplica para nuevas capacidades de negocio, nuevos endpoints, cambios en tablas/m
    backend-spec resolve REQ-BILL-001 --bump
    git tag -a v1.1.0 -m "Release v1.1.0"
    ```
-   *(Para pipelines, sincronización de `.env.example` + GitHub Environments `vars.*`/`secrets.*` y pre-vuelo con `gh variable/secret list`, apoya la operación en la skill `backend-deploy`).*
+   *(Cuando `backend-spec resolve` emite `[RELEASE-HINT]` —ya sea por usar `--bump` o al cerrar el último requerimiento activo del hito— el agente debe proponer al usuario crear el tag `vX.Y.Z` y el GitHub Release tras integrar los cambios en `main`, sin crear ni hacer push de tags de forma silenciosa. Para pipelines, sincronización de `.env.example` + GitHub Environments `vars.*`/`secrets.*` y pre-vuelo con `gh variable/secret list`, apoya la operación en la skill `backend-deploy`).*
 
 ---
 

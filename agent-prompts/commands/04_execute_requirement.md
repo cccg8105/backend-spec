@@ -22,5 +22,6 @@ Lee el bloque `REQ-*` activo en `docs/backlog/pending.md` y carga únicamente su
   - **Graphify condicional:** Si existe `graphify-out/` y la CLI `graphify` (o la skill `/graphify`) está disponible en el entorno, ejecuta `graphify update` respetando `.graphifyignore`; si no está disponible, omítelo sin bloquear el cierre.
 - **11. Resolución autónoma:**
   - Ejecuta `backend-spec resolve <REQ-ID>` (añadiendo `--bump` solo al completar la versión del hito), conservando la referencia a `Detalle de Cambio` en `changelog.md`.
+  - Si `resolve` emite `[RELEASE-HINT]`, propón al usuario crear el tag `vX.Y.Z` y el GitHub Release tras hacer merge a `main` (nunca crees ni hagas push de tags de forma silenciosa).
 - **12. Confirmación de cierre y hook `Stop`:**
   - Confirma `docs/backlog/pending.md` limpio y el requerimiento archivado en `docs/backlog/changelog.md` (con validación automática del hook `Stop` al cerrar el turno).
